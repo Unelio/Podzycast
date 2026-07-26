@@ -10,20 +10,20 @@ const playlist = require('../domain/playlist');
 // ---------------------------------------------------------------------------------------------------------------------
 
 function setItemCounts() {
-    let NewEpisodesCount = document.getElementById('menu-episodes').getElementsByClassName('menu-count')[0];
-
-    if (global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
-        NewEpisodesCount.innerHTML = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8')).length;
-    } else {
-        NewEpisodesCount.innerHTML = 0;
-    }
-
     let FavoritesCount = document.getElementById('menu-favorites').getElementsByClassName('menu-count')[0];
 
     if (global.fileExistsAndIsNotEmpty(global.saveFilePath)) {
         FavoritesCount.innerHTML = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8')).length;
     } else {
         FavoritesCount.innerHTML = 0;
+    }
+
+    let NewEpisodesCount = document.getElementById('menu-episodes').getElementsByClassName('menu-count')[0];
+
+    if (global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
+        NewEpisodesCount.innerHTML = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8')).length;
+    } else {
+        NewEpisodesCount.innerHTML = 0;
     }
 }
 module.exports.setItemCounts = setItemCounts;
@@ -40,6 +40,16 @@ function clearPlaylists() {
 module.exports.clearPlaylists = clearPlaylists;
 
 function clearRenameFocus(_Self) {
+    if (_Self.dataset.renameState === 'cancelled') {
+        _Self.dataset.renameState = '';
+        return;
+    }
+
+    if (_Self.dataset.renameState === 'committed') {
+        _Self.dataset.renameState = '';
+        return;
+    }
+
     if (_Self.value === '') {
         let HeaderName = document.getElementById('content-right-header').getElementsByTagName('h1')[0].innerHTML;
 
@@ -52,29 +62,39 @@ module.exports.clearRenameFocus = clearRenameFocus;
 function renamePlaylistInline(_Self) {
     if (_Self.value !== null && _Self.value !== '') {
         let HeaderName = document.getElementById('content-right-header').getElementsByTagName('h1')[0].innerHTML;
-        let NewName = _Self.value;
+        let NewName = playlist.normalizePlaylistName(_Self.value);
 
         setPlaylistName(HeaderName, NewName);
+        _Self.value = NewName;
         playlist.showPlaylistContent(_Self.parentElement);
         updatePlaylistId(HeaderName, NewName);
 
+        removeRenameOutsideGuard(_Self);
+        _Self.blur();
         _Self.disabled = true;
+        _Self.dataset.renameState = 'committed';
     }
 }
 module.exports.renamePlaylistInline = renamePlaylistInline;
 
-function renamePlaylistInEdit(_Self) {
-    if (_Self.value !== null && _Self.value !== '') {
-        let SelectionName = document.getElementById('playlists').getElementsByClassName('selected')[0].getElementsByTagName('input')[0].value;
-        let NewName = _Self.value;
+function cancelRenameInline(_Self) {
+    if (_Self.dataset.renameOriginalValue !== undefined) {
+        _Self.value = _Self.dataset.renameOriginalValue;
+    }
 
-        updatePlaylistId(SelectionName, NewName);
-        setPlaylistName(SelectionName, NewName);
-        document.getElementById('playlists').getElementsByClassName('selected')[0].getElementsByTagName('input')[0].value = NewName;
-        _Self.parentElement.getElementsByTagName('button')[0].setAttribute('onclick', 'window.playlistAPI.deleteByName("' + NewName + '")');
+    removeRenameOutsideGuard(_Self);
+    _Self.blur();
+    _Self.disabled = true;
+    _Self.dataset.renameState = 'cancelled';
+}
+module.exports.cancelRenameInline = cancelRenameInline;
+
+function removeRenameOutsideGuard(_Self) {
+    if (_Self._renameOutsideMouseDown !== undefined) {
+        document.removeEventListener('mousedown', _Self._renameOutsideMouseDown, true);
+        delete _Self._renameOutsideMouseDown;
     }
 }
-module.exports.renamePlaylistInEdit = renamePlaylistInEdit;
 
 /**
  *
@@ -92,7 +112,8 @@ function setPlaylistName(_OldName, _NewName) {
             }
         }
 
-        fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+        global.refreshStatisticsFile();
     }
 }
 module.exports.setPlaylistName = setPlaylistName;
@@ -209,9 +230,83 @@ function addToPlaylist(_PlaylistName, _PodcastName) {
         }
     }
 
-    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+    global.refreshStatisticsFile();
 }
 module.exports.addToPlaylist = addToPlaylist;
+
+function addEpisodeToPlaylist(_PlaylistName, _Episode) {
+    let JsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
+
+    const normalizeValue = (value) => {
+        if (value === undefined || value === null || value === 'undefined' || value === 'null') {
+            return '';
+        }
+
+        return value;
+    };
+
+    const Episode = {
+        channelName: normalizeValue(_Episode.channelName),
+        episodeTitle: normalizeValue(_Episode.episodeTitle),
+        episodeDescription: normalizeValue(_Episode.episodeDescription),
+        episodeLength: normalizeValue(_Episode.episodeLength),
+        episodeType: normalizeValue(_Episode.episodeType),
+        episodeUrl: normalizeValue(_Episode.episodeUrl),
+        episodeImage: normalizeValue(_Episode.episodeImage) || normalizeValue(_Episode.episodeImagekUrl),
+        published: normalizeValue(_Episode.published),
+        duration: normalizeValue(_Episode.duration),
+        artworkUrl: normalizeValue(_Episode.artworkUrl) || normalizeValue(_Episode.episodeImage) || normalizeValue(_Episode.episodeImagekUrl)
+    };
+
+    if (Episode.episodeUrl === '' || Episode.episodeTitle === '') {
+        return;
+    }
+
+    for (let i = 0; i < JsonContent.length; i++) {
+        if (JsonContent[i].playlistName !== _PlaylistName) {
+            continue;
+        }
+
+        if (!Array.isArray(JsonContent[i].episodeList)) {
+            JsonContent[i].episodeList = [];
+        }
+
+        const alreadyAdded = JsonContent[i].episodeList.some((episode) => episode.episodeUrl === Episode.episodeUrl);
+
+        if (!alreadyAdded) {
+            JsonContent[i].episodeList.push(Episode);
+        }
+
+        break;
+    }
+
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+    global.refreshStatisticsFile();
+}
+module.exports.addEpisodeToPlaylist = addEpisodeToPlaylist;
+
+function removeEpisodeFromPlaylist(_PlaylistName, _EpisodeUrl) {
+    let JsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
+
+    for (let i = 0; i < JsonContent.length; i++) {
+        if (JsonContent[i].playlistName !== _PlaylistName || !Array.isArray(JsonContent[i].episodeList)) {
+            continue;
+        }
+
+        for (let j = JsonContent[i].episodeList.length - 1; j >= 0; j--) {
+            if (JsonContent[i].episodeList[j].episodeUrl === _EpisodeUrl) {
+                JsonContent[i].episodeList.splice(j, 1);
+            }
+        }
+
+        break;
+    }
+
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+    global.refreshStatisticsFile();
+}
+module.exports.removeEpisodeFromPlaylist = removeEpisodeFromPlaylist;
 
 function removeFromPlaylist(_PlaylistName, _PodcastName) {
     let JsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
@@ -232,7 +327,8 @@ function removeFromPlaylist(_PlaylistName, _PodcastName) {
         }
     }
 
-    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+    global.refreshStatisticsFile();
 }
 module.exports.removeFromPlaylist = removeFromPlaylist;
 
@@ -247,15 +343,9 @@ function deletePlaylist(listItem) {
         }
     }
 
-    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+    global.refreshStatisticsFile();
 
     listItem.remove();
 }
 module.exports.deletePlaylist = deletePlaylist;
-
-function deletePlaylistByName(playlistName) {
-    const playlistId = 'playlist-' + playlistName.toLowerCase().replaceAll(' ', '-');
-    const listItem = document.getElementById(playlistId);
-    deletePlaylist(listItem);
-}
-module.exports.deletePlaylistByName = deletePlaylistByName;

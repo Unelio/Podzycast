@@ -13,6 +13,8 @@ const { infoIcon, addEpisodeIcon } = require('../interface/icons');
 
 let helper = new CContentHelper();
 let player = new CPlayer();
+const FEED_DISPLAY_LIMIT = 50;
+const MAX_REFRESH_CONCURRENCY = 3;
 
 /**
  * Read all saved feeds and save latest episodes if applicable.
@@ -25,11 +27,22 @@ function readFeeds() {
     // Add animation to notify the user about fetching new episodes
     document.querySelector('#menu-refresh i').classList.add('is-refreshing');
 
+    const stopRefreshing = () => {
+        const refreshIcon = document.querySelector('#menu-refresh i');
+
+        if (refreshIcon !== null) {
+            refreshIcon.classList.remove('is-refreshing');
+        }
+    };
+
     if (fs.readFileSync(global.saveFilePath, 'utf-8') !== '') {
         let JsonContent = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
 
+        const pendingEpisodes = [];
+        const recentEpisodeUpdates = new Map();
+        const durationUpdates = new Map();
         let feedUrl = '';
-        let feedPromises = [];
+        let feedTasks = [];
         for (let i = 0; i < JsonContent.length; i++) {
             // Do not query episodes if user does not want them in their inbox
             if (!JsonContent[i].addToInbox) {
@@ -37,33 +50,47 @@ function readFeeds() {
             }
             feedUrl = JsonContent[i].feedUrl;
 
-            feedPromises.push(
-                request
-                    .requestPodcastFeed(feedUrl, false)
-                    .then((result) => {
-                        saveLatestEpisodeJson(result);
-                    })
-                    .catch((error) => {
-                        console.error(error);
-                    })
-            );
+            feedTasks.push(() => request
+                .requestPodcastFeed(feedUrl, false)
+                .then(async (result) => {
+                    await saveLatestEpisodeJson(result, pendingEpisodes, recentEpisodeUpdates, durationUpdates);
+                })
+                .catch((error) => {
+                    console.error(error);
+                }));
         }
         return new Promise((resolve) => {
-            Promise.allSettled(feedPromises)
-                .finally(() => {
-                    // stop refreshing on success or failure
-                    // includes minimum delay for user feedback
-                    setTimeout(() => {
-                        document
-                            .querySelector('#menu-refresh i')
-                            .classList.remove('is-refreshing');
-                    }, 1000);
-                    resolve();
-                });
+            processFeedsInBatches(feedTasks, MAX_REFRESH_CONCURRENCY)
+                    .finally(() => {
+                        const insertedEpisodes = flushSavedEpisodes(pendingEpisodes, durationUpdates);
+                        flushRecentEpisodeUpdates(recentEpisodeUpdates);
+                        global.pruneNewEpisodesFile();
+                        navigation.setItemCounts();
+                        // stop refreshing on success or failure
+                        stopRefreshing();
+                        resolve(insertedEpisodes);
+                    });
         });
     }
+
+    stopRefreshing();
+    return Promise.resolve([]);
 }
 module.exports.readFeeds = readFeeds;
+
+async function processFeedsInBatches(feedTasks, batchSize) {
+    if (!Array.isArray(feedTasks) || feedTasks.length === 0) {
+        return;
+    }
+
+    const effectiveBatchSize = Math.max(1, Number(batchSize) || 1);
+
+    for (let i = 0; i < feedTasks.length; i += effectiveBatchSize) {
+        const batch = feedTasks.slice(i, i + effectiveBatchSize).map((task) => task());
+
+        await Promise.allSettled(batch);
+    }
+}
 
 /**
  * Loads window to show all podcast episodes for a given feed.
@@ -96,6 +123,14 @@ function showAllEpisodes(element) {
 }
 module.exports.showAllEpisodes = showAllEpisodes;
 
+function normalizeEpisodeAttribute(value) {
+    if (value === undefined || value === null || value === 'undefined' || value === 'null') {
+        return '';
+    }
+
+    return value;
+}
+
 /**
  * Podcast settings area at the top of the podcast detail view.
  * @param {string} _PodcastName
@@ -116,7 +151,7 @@ function appendSettingsSection(_PodcastName, _Feed) {
 
     let EpisodeCount = document.createElement('div');
     EpisodeCount.classList.add('settings-count', 'placeholder-glow');
-    EpisodeCount.innerHTML = '<span class="placeholder col-1"></span>';
+    EpisodeCount.innerHTML = '<span class="settings-count-label"></span> <span class="settings-count-value"></span>';
 
     let MoreElement = document.createElement('div');
     MoreElement.innerHTML = '<i class="bi bi-three-dots"></i>';
@@ -189,7 +224,7 @@ function addToPlaylist(_PodcastName, _PlaylistName) {
             break;
         }
     }
-    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
 }
 module.exports.addToPlaylist = addToPlaylist;
 
@@ -198,33 +233,39 @@ module.exports.addToPlaylist = addToPlaylist;
  * @private
  * @param {JSON} podcastObject Podcast feed in JSON format.
  */
-function displayEpisodesInList(podcastObject) {
+async function displayEpisodesInList(podcastObject) {
     const channelName = podcastObject.title;
     const artwork = global.getValueFromFile(global.saveFilePath, 'artworkUrl60', 'collectionName', channelName);
+    const addToPlaylistTitle = await ipcRenderer.invoke('i18n', 'Add to playlist');
+    const doneTitle = await ipcRenderer.invoke('i18n', 'Done');
+    const visibleEpisodes = podcastObject.items
+        .filter((episode) => global.isPlayableEpisodeDuration(episode.duration_formatted || episode.duration))
+        .slice(0, FEED_DISPLAY_LIMIT);
+
     document.getElementsByClassName('settings-image')[0].src = artwork
         ? global.sanitizeString(artwork)
         : global.sanitizeString(podcastObject.image);
     document.getElementsByClassName('settings-header')[0].innerHTML = global.sanitizeString(channelName);
-    document.getElementsByClassName('settings-count')[0].innerHTML = podcastObject.items.length;
+    document.getElementsByClassName('settings-count-label')[0].innerHTML = await ipcRenderer.invoke('i18n', 'Episodes:');
+    document.getElementsByClassName('settings-count-value')[0].innerHTML = visibleEpisodes.length;
 
     let list = document.getElementById('list');
 
-    podcastObject.items.forEach(episode => {
+    visibleEpisodes.forEach(episode => {
         let listElement = listItem.buildListItem(new listItem.cListElement(
             [
                 listItem.getBoldTextPart(episode.title),
-                listItem.getSubTextPart(new Date(episode.published).toLocaleString()),
+                //listItem.getSubTextPart(new Date(episode.published).toLocaleString()),
+                listItem.getSubTextPart(
+                    new Date(episode.published).toLocaleString("fr-FR")
+                ),
                 listItem.getSubTextPart(episode.duration_formatted),
-                listItem.getFlagPart('Done', 'white', '#4CAF50'),
+                listItem.getFlagPart(doneTitle, 'white', '#4CAF50'),
                 listItem.getDescriptionPart(infoIcon, episode.description),
                 listItem.getIconButtonPart(addEpisodeIcon)
             ],
             '3fr 1fr 1fr 5em 5em 5em'
         ), listItem.eLayout.row);
-
-        if (global.isEpisodeAlreadySaved(episode.title)) {
-            listElement.replaceChild(listItem.getIconButtonPart(''), listElement.children[5]);
-        }
 
         if (player.isPlaying(episode.url)) {
             listElement.classList.add('select-episode');
@@ -232,9 +273,11 @@ function displayEpisodesInList(podcastObject) {
 
         // NOTE: Set a episode item to "Done" if it is in the History file
 
-        if (global.getValueFromFile(global.archivedFilePath, 'episodeUrl', 'episodeUrl', episode.url) === null) {
+        if (global.getValueFromFile(global.archivedFilePath, 'episodeUrl', 'episodeUrl', global.normalizeEpisodeUrl(episode.url)) === null) {
             listElement.replaceChild(listItem.getIconButtonPart(''), listElement.children[3]);
         }
+
+        listElement.children[5].setAttribute('title', addToPlaylistTitle);
 
         listElement.setAttribute('channel', global.sanitizeString(channelName));
         listElement.setAttribute('title', global.sanitizeString(episode.title));
@@ -243,8 +286,9 @@ function displayEpisodesInList(podcastObject) {
         listElement.setAttribute('length', episode.duration_formatted);
         listElement.setAttribute('duration', episode.duration);
         listElement.setAttribute('description', global.sanitizeString(episode.description));
-        listElement.setAttribute('artworkUrl', artwork);
-        listElement.setAttribute('episodeImagekUrl', episode.itunes_image);
+        listElement.setAttribute('artworkUrl', normalizeEpisodeAttribute(artwork));
+        listElement.setAttribute('episodeImagekUrl', normalizeEpisodeAttribute(episode.itunes_image));
+        listElement.setAttribute('published', normalizeEpisodeAttribute(episode.published));
         listElement.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
 
         list.append(listElement);
@@ -252,26 +296,53 @@ function displayEpisodesInList(podcastObject) {
 }
 
 /**
- * Add episode to user's episode list.
+ * Open the playlist chooser for an episode.
  * @public
  * @param {DOM_element} addEpisodeIconElement HTML DOM element used to add episode.
  */
 function addToEpisodes(addEpisodeIconElement) {
-    const episodeElement = addEpisodeIconElement.parentElement.parentElement;
+    const episodeElement = addEpisodeIconElement.closest('li') || addEpisodeIconElement.parentElement.parentElement;
 
-    const episode = new Episode(
-        episodeElement.getAttribute('channel'),
-        episodeElement.getAttribute('title'),
-        episodeElement.getAttribute('description'),
-        episodeElement.getAttribute('length'),
-        episodeElement.getAttribute('type'),
-        episodeElement.getAttribute('url'),
-        episodeElement.getAttribute('episodeImagekUrl'),
-        episodeElement.getAttribute('duration')
-    );
+    if (episodeElement === null || episodeElement === undefined) {
+        return;
+    }
 
-    saveEpisode(episode);
-    addEpisodeIconElement.remove();
+    const episode = {
+        channelName: normalizeEpisodeAttribute(episodeElement.getAttribute('channel')),
+        episodeTitle: normalizeEpisodeAttribute(episodeElement.getAttribute('title')),
+        episodeDescription: normalizeEpisodeAttribute(episodeElement.getAttribute('description')),
+        episodeLength: normalizeEpisodeAttribute(episodeElement.getAttribute('length')),
+        episodeType: normalizeEpisodeAttribute(episodeElement.getAttribute('type')),
+        episodeUrl: normalizeEpisodeAttribute(episodeElement.getAttribute('url')),
+        episodeImage: normalizeEpisodeAttribute(episodeElement.getAttribute('episodeImagekUrl')),
+        published: normalizeEpisodeAttribute(episodeElement.getAttribute('published')),
+        duration: normalizeEpisodeAttribute(episodeElement.getAttribute('duration')),
+        artworkUrl: normalizeEpisodeAttribute(episodeElement.getAttribute('artworkUrl'))
+    };
+
+    if (episode.episodeUrl === '' || episode.episodeTitle === '') {
+        return;
+    }
+    const playlistMenu = [];
+
+    if (fs.existsSync(global.playlistFilePath) && fs.readFileSync(global.playlistFilePath, 'utf-8') !== '') {
+        const jsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
+
+        for (let i = 0; i < jsonContent.length; i++) {
+            playlistMenu.push({
+                label: jsonContent[i].playlistName
+            });
+        }
+    }
+
+    if (playlistMenu.length === 0) {
+        playlistMenu.push({
+            enabled: false,
+            label: 'None'
+        });
+    }
+
+    ipcRenderer.send('show-ctx-menu-episode', JSON.stringify(episode), JSON.stringify(playlistMenu));
 }
 module.exports.addToEpisodes = addToEpisodes;
 
@@ -280,37 +351,269 @@ module.exports.addToEpisodes = addToEpisodes;
  * @private
  * @param {JSON} content Podcast feed in JSON format
  */
-function saveLatestEpisodeJson(content) {
+async function saveLatestEpisodeJson(content, pendingEpisodes, recentEpisodeUpdates, durationUpdates) {
     // NOTE: Fetch the new episode only if it is not disabled in the podcast settings
     if (!global.isAddedToInbox(content.link))
         return;
 
     const storedRecentDate = global.getFeedRecentEpisodeDate(content.link);
-    const latestDate = content.items[0].published;
+    const latestDate = getLatestPublishedDate(content.items);
 
     for (let i = 0; i < content.items.length; i++) {
         const item = content.items[i];
-        if (storedRecentDate === null || item.published > storedRecentDate) {
+        const resolvedDuration = await resolveEpisodeDuration(item);
+
+        if (!global.isPlayableEpisodeDuration(resolvedDuration)) {
+            continue;
+        }
+
+        if (
+            storedRecentDate === null ||
+            getPublishedTimestamp(item.published) > getPublishedTimestamp(storedRecentDate)
+        ) {
+            if (item.url) {
+                durationUpdates.set(item.url, resolvedDuration);
+            }
+
             const episode = new Episode(
                 content.title,
                 item.title,
                 item.description,
-                item.duration,
+                resolvedDuration,
                 item.type,
                 item.link,
                 item.itunes_image,
-                item.duration_formatted
+                resolvedDuration
             );
-            saveEpisode(episode);
-            // only process one episode if we don't have a previous one stored
-            if (storedRecentDate === null) {
-                break;
-            }
-        } else {
+            const episodeJson = episode.toJSON();
+            episodeJson.published = item.published;
+            pendingEpisodes.push(episodeJson);
+        }
+    }
+
+    recentEpisodeUpdates.set(content.link, latestDate);
+}
+
+function getPublishedTimestamp(value) {
+    if (value === undefined || value === null) {
+        return 0;
+    }
+
+    const timestamp = new Date(value).getTime();
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function getLatestPublishedDate(items) {
+    let latestDate = 0;
+
+    for (let i = 0; i < items.length; i++) {
+        const publishedTimestamp = getPublishedTimestamp(items[i].published);
+
+        if (publishedTimestamp > latestDate) {
+            latestDate = publishedTimestamp;
+        }
+    }
+
+    return latestDate;
+}
+
+function normalizeNewEpisodes(jsonContent) {
+    const playableEpisodes = [];
+
+    for (let i = 0; i < jsonContent.length; i++) {
+        const episode = jsonContent[i];
+
+        if (!global.isPlayableEpisodeDuration(episode.duration)) {
+            continue;
+        }
+
+        playableEpisodes.push(episode);
+    }
+
+    playableEpisodes.sort((left, right) => {
+        const publishedDiff = getPublishedTimestamp(right.published) - getPublishedTimestamp(left.published);
+
+        if (publishedDiff !== 0) {
+            return publishedDiff;
+        }
+
+        return (right.episodeTitle || '').localeCompare(left.episodeTitle || '');
+    });
+
+    const episodesPerPodcast = new Map();
+    const normalizedContent = [];
+
+    for (let i = 0; i < playableEpisodes.length; i++) {
+        const episode = playableEpisodes[i];
+        const podcastName = episode.channelName || '';
+        const podcastCount = episodesPerPodcast.get(podcastName) || 0;
+
+        if (podcastCount >= 50) {
+            continue;
+        }
+
+        episodesPerPodcast.set(podcastName, podcastCount + 1);
+        normalizedContent.push(episode);
+
+        if (normalizedContent.length >= 100) {
             break;
         }
     }
-    global.addRecentEpisode(content.link, latestDate);
+
+    return normalizedContent;
+}
+
+function normalizeStoredEpisodeDuration(duration) {
+    const normalizedDuration = global.normalizeEpisodeDuration(duration);
+
+    return normalizedDuration === '-' ? '' : normalizedDuration;
+}
+
+function formatDurationFromSeconds(seconds) {
+    const totalSeconds = Math.max(0, Math.floor(Number(seconds) || 0));
+
+    if (totalSeconds <= 0) {
+        return '-';
+    }
+
+    const time = global.getFullTime(totalSeconds);
+
+    return (time.hours !== 0 ? time.hours + 'h ' : '') + time.minutes + 'min';
+}
+
+function resolveAudioDuration(url) {
+    return new Promise((resolve) => {
+        if (!url) {
+            resolve(null);
+            return;
+        }
+
+        const audio = document.createElement('audio');
+        let settled = false;
+        const timeoutId = setTimeout(() => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            audio.src = '';
+            resolve(null);
+        }, 8000);
+
+        const finish = (value) => {
+            if (settled) {
+                return;
+            }
+
+            settled = true;
+            clearTimeout(timeoutId);
+            audio.removeAttribute('src');
+            audio.load();
+            resolve(value);
+        };
+
+        audio.preload = 'metadata';
+        audio.addEventListener('loadedmetadata', () => finish(audio.duration), { once: true });
+        audio.addEventListener('error', () => finish(null), { once: true });
+        audio.src = url;
+        audio.load();
+    });
+}
+
+async function resolveEpisodeDuration(item) {
+    const normalizedDuration = global.normalizeEpisodeDuration(item.duration_formatted || item.duration);
+
+    if (normalizedDuration !== '') {
+        return normalizedDuration;
+    }
+
+    const resolvedSeconds = await resolveAudioDuration(item.url || item.link);
+
+    if (!Number.isFinite(resolvedSeconds) || resolvedSeconds <= 0) {
+        return '-';
+    }
+
+    return formatDurationFromSeconds(resolvedSeconds);
+}
+
+/**
+ * Writes all queued episodes to disk in one pass.
+ * @private
+ * @param {Array} pendingEpisodes
+ */
+function flushSavedEpisodes(pendingEpisodes, durationUpdates) {
+    if (pendingEpisodes.length === 0 && durationUpdates.size === 0) {
+        return [];
+    }
+
+    let jsonContent = [];
+    const insertedEpisodes = [];
+
+    if (fs.existsSync(global.newEpisodesSaveFilePath) && fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8') !== '') {
+        jsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
+    }
+
+    const existingTitles = new Set(jsonContent.map((episode) => episode.episodeUrl));
+
+    for (let i = 0; i < pendingEpisodes.length; i++) {
+        const episode = pendingEpisodes[i];
+
+        if (
+            !existingTitles.has(episode.episodeUrl) &&
+            global.getValueFromFile(global.archivedFilePath, 'episodeUrl', 'episodeUrl', episode.episodeUrl) === null
+        ) {
+            jsonContent.push(episode);
+            existingTitles.add(episode.episodeUrl);
+            insertedEpisodes.push(episode);
+        }
+    }
+
+    const playableEpisodes = [];
+
+    for (let i = 0; i < jsonContent.length; i++) {
+        const episode = jsonContent[i];
+        let normalizedDuration = normalizeStoredEpisodeDuration(episode.duration);
+
+        if (normalizedDuration === '' && episode.episodeUrl && durationUpdates.has(episode.episodeUrl)) {
+            normalizedDuration = normalizeStoredEpisodeDuration(durationUpdates.get(episode.episodeUrl));
+        }
+
+        if (!global.isPlayableEpisodeDuration(normalizedDuration)) {
+            continue;
+        }
+
+        episode.duration = normalizedDuration;
+        playableEpisodes.push(episode);
+    }
+
+    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(normalizeNewEpisodes(playableEpisodes), null, 2));
+    global.pruneNewEpisodesFile();
+    global.pruneHistoryFile();
+
+    return insertedEpisodes;
+}
+
+/**
+ * Writes recent episode timestamps in one pass.
+ * @private
+ * @param {Map<string, string>} recentEpisodeUpdates
+ */
+function flushRecentEpisodeUpdates(recentEpisodeUpdates) {
+    if (recentEpisodeUpdates.size === 0) {
+        return;
+    }
+
+    let jsonContent = {};
+
+    if (fs.existsSync(global.recentEpisodePath) && fs.readFileSync(global.recentEpisodePath, 'utf-8') !== '') {
+        jsonContent = JSON.parse(fs.readFileSync(global.recentEpisodePath, 'utf-8'));
+    }
+
+    recentEpisodeUpdates.forEach((episodeDate, feedUrl) => {
+        jsonContent[feedUrl] = episodeDate;
+    });
+
+    fs.writeFileSync(global.recentEpisodePath, JSON.stringify(jsonContent, null, 2));
 }
 
 /**
@@ -324,14 +627,16 @@ function saveEpisode(episode) {
     if (fs.existsSync(global.newEpisodesSaveFilePath) && fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8') !== '') {
         JsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
     } else {
-        fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(normalizeNewEpisodes(JsonContent), null, 2));
     }
 
-    if (!global.isEpisodeAlreadySaved(episode.title)) {
+    if (global.isPlayableEpisodeDuration(episode.duration) && !global.isEpisodeAlreadySaved(episode.title)) {
         JsonContent.push(episode.toJSON());
     }
 
-    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(normalizeNewEpisodes(JsonContent), null, 2));
+    global.pruneNewEpisodesFile();
+    global.pruneHistoryFile();
 
     navigation.setItemCounts();
 }

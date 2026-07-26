@@ -28,7 +28,7 @@ h1 {
 
 #content-right-header {
     grid-area: right-header;
-    background: #fff;
+    background: #FFF;
     padding: 0;
     margin: 0;
     display: grid;
@@ -41,7 +41,7 @@ h1 {
 }
 
 #content-right-header-actions svg {
-    border: 1px solid #eee;
+    border: 1px solid #EEE;
     border-radius: 4px;
     padding: 0.2em;
     padding-left: 0.8em;
@@ -51,16 +51,16 @@ h1 {
 }
 
 #content-right-header-actions svg:hover {
-    border-color: #ccc;
+    border-color: #CCC;
 }
 
 #content-right-header-actions svg:active {
-    background-color: #eee;
+    background-color: #EEE;
 }
 
 #content-right-body {
     grid-area: list;
-    background: #fff;
+    background: #FFF;
     /*height: calc(100% - 4.5em);*/
     overflow: auto;
 }
@@ -86,7 +86,7 @@ h1 {
     margin-bottom: 0.5em;
     font-size: 22px;
     font-weight: bold;
-    background-color: #f2f2f2;
+    background-color: #F2F2F2;
 }
 
 .statistics-entry {
@@ -111,7 +111,7 @@ h1 {
 
 .podcast-entry {
     background-color: inherit;
-    border-bottom: 1px solid #ddd;
+    border-bottom: 1px solid #DDD;
     display: grid;
     grid-template-rows: 1fr none;
     grid-template-columns: 1fr 4em;
@@ -155,7 +155,7 @@ h1 {
 .podcast-entry:hover,
 .podcast-episode-entry:hover,
 .podcast-favorites-entry:hover {
-    background-color: #f2f2f2;
+    background-color: #F2F2F2;
 }
 
 .podcast-entry svg,
@@ -171,9 +171,8 @@ h1 {
 .podcast-episode-entry svg:hover,
 .podcast-favorites-entry svg:hover,
 .set-favorite {
-    fill: #e91e63;
-    color: #e91e63;
-    /* opacity: 0.7; */
+    fill: #E91E63;
+    color: #E91E63;
 }
 
 .podcast-entry img,
@@ -184,6 +183,7 @@ h1 {
     margin-left: 2em;
     width: 60px;
     height: 60px;
+    cursor: pointer;
 }
 
 .podcast-entry-title {
@@ -220,8 +220,8 @@ h1 {
     content: "Done";
     font-size: 11px;
     /*background: #039BE5;*/
-    background: #4caf50;
-    color: #fff;
+    background: #4CAF50;
+    color: #FFF;
     padding: 0.3em;
     padding-left: 0.8em;
     padding-right: 0.8em;
@@ -328,7 +328,7 @@ h1 {
     right: 0;
     margin: auto;
 
-    background: #fff;
+    background: #FFF;
     border-radius: 50%;
     padding: 8px;
     box-sizing: border-box;
@@ -345,10 +345,6 @@ h1 {
     display: block;
     width: 22px;
     height: 22px;
-}
-
-/* Styles for Podcast Feed with working URL */
-.grid-layout .podcast-entry .podcast-entry-header.podcast-feed-url-working img {
 }
 
 .grid-layout .podcast-entry .podcast-entry-header img {
@@ -387,7 +383,7 @@ h1 {
     box-shadow: none;
     scale: 0.9;
     filter: grayscale(80%);
-    border: 2px solid #448aff;
+    border: 2px solid #448AFF;
     transition: none;
 }
 
@@ -396,33 +392,32 @@ h1 {
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 .select-episode {
-    /* background: #039BE5; */
-    background-color: #448aff !important;
+    background-color: #448AFF !important;
 }
 
 .select-episode:hover {
     /* background: #0288D1; */
-    background: #2979ff;
+    background: #2979FF;
 }
 
 .select-episode div {
-    color: #fff;
+    color: #FFF;
 }
 
 .select-episode svg {
-    fill: #fff;
+    fill: #FFF;
     opacity: 0.8;
 }
 
 .select-episode svg:hover {
-    fill: #fff;
+    fill: #FFF;
     opacity: 1;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
 
 .settings {
-    border-bottom: 1px solid #e0e0e0;
+    border-bottom: 1px solid #E0E0E0;
     padding: 0.5em;
     padding-left: 2em;
     padding-right: 2em;
@@ -436,7 +431,7 @@ h1 {
     width: 60px;
     height: 60px;
     border-radius: 6px;
-    background: rgb(134, 142, 150);
+    background: RGB(134, 142, 150);
 }
 
 .settings-header {
@@ -448,16 +443,25 @@ h1 {
     align-self: center;
 }
 
-.settings-count::before {
-    content: "All: ";
-    font-weight: bold;
-    font-size: 18px;
-}
-
 .settings-count {
     grid-area: items;
     padding: 0.5em;
     align-self: center;
+    display: flex;
+    align-items: center;
+    gap: 0.25em;
+    font-weight: bold;
+    font-size: 18px;
+}
+
+.settings-count-label {
+    font-weight: inherit;
+    font-size: inherit;
+}
+
+.settings-count-value {
+    font-weight: inherit;
+    font-size: inherit;
 }
 
 .settings-unsubscribe {
@@ -465,65 +469,3 @@ h1 {
     align-self: center;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* NOTE: Playlist Edit */
-/* ------------------------------------------------------------------------------------------------------------------ */
-
-.edit-header {
-    display: grid;
-    grid-template-rows: 100%;
-    grid-template-columns: 1fr 100px;
-}
-
-.edit-header button {
-    height: 45px;
-    align-self: center;
-    margin-right: 1em;
-}
-
-.edit-header button:hover {
-    color: #fff;
-    background: #e53935;
-    border-color: #e53935;
-}
-
-.podcast-edit-entry {
-    display: grid;
-    grid-template-rows: 100%;
-    grid-template-columns: 20px 20px 1fr;
-    padding: 2em;
-    padding-top: 0.6em;
-    padding-bottom: 0.6em;
-}
-
-.podcast-edit-entry:hover {
-    background: #f2f2f2;
-}
-
-.podcast-edit-entry span {
-    align-self: center;
-}
-
-.podcast-edit-entry svg {
-    align-self: center;
-    justify-self: center;
-}
-
-.uncheck svg {
-    fill: #ddd;
-}
-
-.check svg {
-    fill: #448aff;
-}
-
-.playlist-edit-input {
-    margin: 1em;
-    margin-left: 2em;
-    margin-right: 2em;
-    outline: none;
-    border: 1px solid #ddd;
-    background-color: #f9f9f9;
-    font-size: 16px;
-    padding: 0.7em;
-}

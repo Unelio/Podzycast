@@ -13,19 +13,49 @@ const audioPlayer = require('./js/domain/player');
 const playlist = require('./js/domain/playlist');
 const darkMode = require('./js/domain/dark_mode');
 const nav = require('./js/domain/nav');
+const request = require('./js/domain/request');
+const { ITunesSearchApi } = require('./js/classes/itunes_search_api');
+
+function startBackgroundFeedRefresh() {
+    const refresh = () => {
+        const feedPromise = feed.readFeeds();
+
+        if (feedPromise && typeof feedPromise.then === 'function') {
+            feedPromise.then((insertedEpisodes) => {
+                const episodesMenu = document.getElementById('menu-episodes');
+
+                if (episodesMenu !== null && episodesMenu.classList.contains('selected')) {
+                    nav.appendNewEpisodes(insertedEpisodes);
+                }
+
+                navigation.setItemCounts();
+            });
+        }
+    };
+
+    if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(refresh, { timeout: 1000 });
+    } else {
+        setTimeout(refresh, 0);
+    }
+}
 
 window.addEventListener('DOMContentLoaded', () => {
-    global.init();
-    audioPlayer.init();
-    playlist.loadPlaylists();
-    nav.showNewEpisodes();
-    navigation.setItemCounts();
-    nav.initLocalization();
-    feed.readFeeds().then(() => {
-        nav.selectMenuItem('menu-episodes');
+    setTimeout(() => {
+        global.init();
+        audioPlayer.init();
+        playlist.loadPlaylists();
         nav.showNewEpisodes();
         navigation.setItemCounts();
-    });
+        Promise.resolve(nav.initLocalization())
+            .catch((error) => {
+                console.error(error);
+            })
+            .finally(() => {
+                document.documentElement.style.visibility = 'visible';
+                startBackgroundFeedRefresh();
+            });
+    }, 0);
 });
 
 
@@ -68,11 +98,82 @@ contextBridge.exposeInMainWorld('navAPI', {
     hideSidebar: () => sidebar.hide(),
     showSidebar: () => sidebar.show(),
     loseFocus: (element) => navigation.clearRenameFocus(element),
-    subscribePodcast: (self, artists, collection, artwork30, artwork60, artwork100, feedUrl) => {
-        favorite.setFavorite(self, artists, collection, artwork30, artwork60, artwork100, feedUrl);
+    subscribePodcast: async (self, artists, collection, artwork30, artwork60, artwork100, feedUrl, collectionId) => {
+        const resolvedFeedUrl = normalizeFeedUrl(feedUrl) || await resolveFeedUrlFromCollectionId(collectionId);
+        favorite.setFavorite(self, artists, collection, artwork30, artwork60, artwork100, resolvedFeedUrl);
     },
     unsubscribePodcast: (self) => entries.unsubscribeListElement(self)
 });
+
+async function resolveFeedUrlFromCollectionId(collectionId) {
+    if (!collectionId || collectionId === 'undefined' || collectionId === 'null') {
+        return '';
+    }
+
+    try {
+        const itunesApi = new ITunesSearchApi();
+        const lookupData = await request.requestPodcastFeed(itunesApi.lookup(collectionId), true);
+        const resolvedItem = lookupData && Array.isArray(lookupData.results)
+            ? lookupData.results.find((item) => normalizeFeedUrl(item.feedUrl))
+            : null;
+
+        if (resolvedItem) {
+            return normalizeFeedUrl(resolvedItem.feedUrl);
+        }
+
+        const applePageUrl = lookupData && Array.isArray(lookupData.results)
+            ? normalizeFeedUrl(lookupData.results[0]?.collectionViewUrl || lookupData.results[0]?.trackViewUrl)
+            : '';
+
+        if (!applePageUrl) {
+            return '';
+        }
+
+        const applePageHtml = await request.requestPodcastFeed(applePageUrl, true);
+        const htmlFeedUrl = extractFeedUrlFromApplePage(applePageHtml);
+
+        return htmlFeedUrl;
+    } catch (error) {
+        console.error(error);
+        return '';
+    }
+}
+
+function normalizeFeedUrl(value) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+
+    const trimmedValue = value.trim();
+
+    if (trimmedValue === '' || trimmedValue === 'undefined' || trimmedValue === 'null') {
+        return '';
+    }
+
+    return trimmedValue;
+}
+
+function extractFeedUrlFromApplePage(html) {
+    if (typeof html !== 'string' || html.trim() === '') {
+        return '';
+    }
+
+    const patterns = [
+        /["']feedUrl["']\s*:\s*["'](https?:\/\/[^"']+)["']/i,
+        /data-feed-url=["'](https?:\/\/[^"']+)["']/i,
+        /["']feedURL["']\s*:\s*["'](https?:\/\/[^"']+)["']/i
+    ];
+
+    for (let i = 0; i < patterns.length; i++) {
+        const match = html.match(patterns[i]);
+
+        if (match && match[1]) {
+            return normalizeFeedUrl(match[1]);
+        }
+    }
+
+    return '';
+}
 
 
 /**
@@ -92,9 +193,8 @@ contextBridge.exposeInMainWorld('playlistAPI', {
     clickItem: (self) => playlist.showPlaylistContent(self),
     dblclickItem: (self) => playlist.enableRename(self),
     rename: (element, key) => playlist.renamePlaylist(element, key),
-    connectPodcast: (element) => playlist.togglePodcast(element),
-    delete: (element) => navigation.deletePlaylist(element),
-    deleteByName: (playlistName) => navigation.deletePlaylistByName(playlistName)
+    removeEpisode: (element) => playlist.removeEpisode(element),
+    delete: (element) => navigation.deletePlaylist(element)
 });
 
 /**
@@ -104,7 +204,6 @@ contextBridge.exposeInMainWorld('playlistAPI', {
 ipcRenderer.on('ctx-playlist-command', (e, cmd, targetId) => {
     let target = document.getElementById(targetId);
     switch (cmd) {
-        case 'ctx-cmd-edit': playlist.showEditPage(target); break;
         case 'ctx-cmd-rename': playlist.enableRename(target); break;
         case 'ctx-cmd-delete': navigation.deletePlaylist(target); break;
         default: break;
@@ -130,6 +229,20 @@ ipcRenderer.on('ctx-podcast-command', (e, cmd, podcastName, playlistName, feedUr
             if (podcastName !== null && podcastName !== undefined) {
                 entries.unsubscribeContextMenu(podcastName, feedUrl);
             }
+            break;
+        default: break;
+    }
+});
+
+/**
+ * Receive context-menu command back from main process.
+ * For episode playlist selection.
+ */
+ipcRenderer.on('ctx-episode-command', (e, cmd, episodeJson, playlistName) => {
+    switch (cmd) {
+        case 'ctx-cmd-add':
+            navigation.addEpisodeToPlaylist(playlistName, JSON.parse(episodeJson));
+            playlist.showPlaylistContent(document.getElementById('playlist-' + playlistName.toLowerCase().replaceAll(' ', '-')));
             break;
         default: break;
     }
@@ -177,6 +290,17 @@ contextBridge.exposeInMainWorld('myAPI', {
         console.log('settitle');
         return { title: title };
     },
+    theme: () => {
+        if (global.getPreference('darkmode', false) === true) {
+            return 'dark';
+        }
+
+        if (global.getPreference('lightmode', false) === true) {
+            return 'light';
+        }
+
+        return 'system';
+    },
     lang: () => ipcRenderer.invoke('lang'),
     toggle: () => ipcRenderer.invoke('dark-mode:toggle'),
     sysLanguage : () => ipcRenderer.invoke('sys-language')
@@ -185,8 +309,13 @@ contextBridge.exposeInMainWorld('myAPI', {
 contextBridge.exposeInMainWorld('backendAPI', {
     toggleProperty: (propertyName) => {
         const value = global.getPreference(propertyName);
+        const nextValue = value === undefined ? true : !value;
 
         // set to true if value is undefined, otherwise use the opposite of the current value
-        global.setPreference(propertyName, value === undefined ? true : !value);
+        global.setPreference(propertyName, nextValue);
+
+        if (propertyName === 'tray_enabled') {
+            ipcRenderer.send('tray-enabled-changed');
+        }
     }
 });

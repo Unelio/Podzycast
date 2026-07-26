@@ -1,39 +1,59 @@
 {
     "main": "main.js",
-    "name": "poddycast",
-    "description": "A Podcast app made with Electron because I love Podcasts.",
+    "name": "podzycast",
+    "productName": "Podzycast",
+    "description": "A Podcast app made with Electron.",
     "repository": {
         "type": "git",
-        "url": "https://github.com/MrChuckomo/poddycast.git"
+        "url": "https://github.com/Unelio/podzycast.git"
     },
     "license": "GPL-3.0",
-    "version": "0.13.0",
+    "author": "Unelio",
+    "version": "1.0.0",
     "scripts": {
-        "package:all": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=all --arch=all --icon=img/poddycast-app_icon",
-        "package:linux": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=linux --icon=img/poddycast-app_icon",
-        "package:linuxArm": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=linux --arch=armv7l --icon=img/poddycast-app_icon",
-        "package:linuxArm64": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=linux --arch=arm64 --icon=img/poddycast-app_icon",
-        "package:macappstore": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=mas --icon=img/poddycast-app_icon",
-        "package:osx": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=darwin --icon=img/poddycast-app_icon",
-        "package:osxArm": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=darwin --arch=arm64 --icon=img/poddycast-app_icon",
-        "package:win": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=win32 --arch=x64 --icon=img/poddycast-app_icon",
-        "package:win32": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=win32 --arch=ia32 --icon=img/poddycast-app_icon",
-        "package:winArm64": "electron-packager ./ Poddycast --out=./builds --overwrite --platform=win32 --arch=arm64 --icon=img/poddycast-app_icon",
+        "package:linuxAppImage": "bash ./appimage.sh",
         "start": "electron .",
         "lint": "eslint \"*/**.js\""
+    },
+    "build": {
+        "appId": "com.unelio.podzycast",
+        "productName": "Podzycast",
+        "artifactName": "${productName}-${version}-${env.ARCH_SUFFIX}.${ext}",
+        "directories": {
+            "output": "builds"
+        },
+        "electronDist": "node_modules/electron/dist",
+        "files": [
+            "index.html",
+            "main.js",
+            "preload.js",
+            "js/**/*",
+            "css/**/*",
+            "img/**/*",
+            "translations/**/*",
+            "package.json"
+        ],
+        "linux": {
+            "target": [
+                "AppImage"
+            ],
+            "category": "AudioVideo;Player",
+            "icon": "img/podzycast-app_icon.png"
+        },
+        "extraResources": []
     },
     "dependencies": {
         "animejs": "3.2.1",
         "axios": "1.13.5",
         "bootstrap": "5.2.0-beta1",
         "bootstrap-icons": "1.8.3",
-        "electron": "35.7.5",
         "fast-xml-parser": "5.5.7",
         "node-json2html": "3.0.0",
         "node-vibrant": "4.0.3"
     },
     "devDependencies": {
-        "electron-packager": "^17.1.2",
+        "electron": "35.7.5",
+        "electron-builder": "^25.1.8",
         "electron-rebuild": "3.2.9",
         "eslint": "8.10.0"
     }

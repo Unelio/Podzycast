@@ -54,7 +54,8 @@ function removeFromFile(_File, _ContentReference, _Value, _Break) {
             }
         }
 
-        fs.writeFileSync(_File, JSON.stringify(JsonContent));
+        fs.writeFileSync(_File, JSON.stringify(JsonContent, null, 2));
+        global.refreshStatisticsFile();
     }
 }
 
@@ -189,42 +190,83 @@ module.exports.deleteFromListView = deleteFromListView;
 
 function deleteFromFile(_FeedUrl) {
     let JsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
+    const normalizedFeedUrl = global.normalizeEpisodeUrl(_FeedUrl);
 
     for (let i = 0; i < JsonContent.length; i++) {
-        if (_FeedUrl === JsonContent[i].episodeUrl) {
-            let Feed = {
+        if (normalizedFeedUrl === global.normalizeEpisodeUrl(JsonContent[i].episodeUrl)) {
+            archiveEpisode({
                 'channelName': JsonContent[i].channelName,
                 'episodeTitle': JsonContent[i].episodeTitle,
                 'episodeUrl': JsonContent[i].episodeUrl,
+                'published': JsonContent[i].published,
+                'listenedSeconds': JsonContent[i].listenedSeconds || JsonContent[i].playbackPosition || 0,
+                'playbackPosition': JsonContent[i].playbackPosition || 0,
+                'progress': JsonContent[i].progress || 0,
                 'archivedType': 'deleted',
                 'date': new Date
-            };
-
-            let ArchiveJsonContent = [];
-
-            if (global.fileExistsAndIsNotEmpty(global.archivedFilePath)) {
-                ArchiveJsonContent = JSON.parse(fs.readFileSync(global.archivedFilePath, 'utf-8'));
-            } else if (global.getPreference('track_history', true)) {
-                fs.writeFileSync(global.archivedFilePath, JSON.stringify(ArchiveJsonContent));
-            }
-
-            ArchiveJsonContent.push(Feed);
-
-            if (global.getPreference('track_history', true)) {
-                fs.writeFileSync(global.archivedFilePath, JSON.stringify(ArchiveJsonContent));
-            }
+            });
 
             JsonContent.splice(i, 1);
             break;
         }
     }
 
-    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(JsonContent));
+    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(JsonContent, null, 2));
+    global.pruneHistoryFile();
+    global.refreshStatisticsFile();
 }
 module.exports.deleteFromFile = deleteFromFile;
 
+function archiveEpisodeFromElement(_EpisodeElement, _PlaybackPosition = 0, _Progress = 0) {
+    if (_EpisodeElement === null || _EpisodeElement === undefined) {
+        return;
+    }
+
+    archiveEpisode({
+        'channelName': _EpisodeElement.getAttribute('channel'),
+        'episodeTitle': _EpisodeElement.getAttribute('title'),
+        'episodeDescription': _EpisodeElement.getAttribute('description'),
+        'episodeLength': _EpisodeElement.getAttribute('length'),
+        'episodeType': _EpisodeElement.getAttribute('type'),
+        'episodeUrl': _EpisodeElement.getAttribute('url'),
+        'episodeImage': _EpisodeElement.getAttribute('episodeImagekUrl'),
+        'published': _EpisodeElement.getAttribute('published'),
+        'listenedSeconds': Math.max(0, Math.floor(Number(_PlaybackPosition) || 0)),
+        'playbackPosition': Number(_PlaybackPosition) || 0,
+        'progress': Number(_Progress) || 0,
+        'archivedType': 'completed',
+        'date': new Date
+    });
+}
+module.exports.archiveEpisodeFromElement = archiveEpisodeFromElement;
+
+function archiveEpisode(Feed) {
+    if (!global.getPreference('track_history', true)) {
+        return;
+    }
+
+    let ArchiveJsonContent = [];
+
+    if (global.fileExistsAndIsNotEmpty(global.archivedFilePath)) {
+        ArchiveJsonContent = JSON.parse(fs.readFileSync(global.archivedFilePath, 'utf-8'));
+    }
+
+    const normalizedFeedUrl = global.normalizeEpisodeUrl(Feed.episodeUrl);
+    const existingIndex = ArchiveJsonContent.findIndex((episode) => global.normalizeEpisodeUrl(episode.episodeUrl) === normalizedFeedUrl);
+
+    if (existingIndex !== -1) {
+        return;
+    }
+
+    ArchiveJsonContent.push(Feed);
+    fs.writeFileSync(global.archivedFilePath, JSON.stringify(ArchiveJsonContent, null, 2));
+    global.pruneHistoryFile();
+    global.refreshStatisticsFile();
+}
+
 function clearHistory() {
-    fs.writeFileSync(global.archivedFilePath, JSON.stringify([]));
+    fs.writeFileSync(global.archivedFilePath, JSON.stringify([], null, 2));
+    global.refreshStatisticsFile();
 }
 module.exports.clearHistory = clearHistory;
 

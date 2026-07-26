@@ -86,10 +86,18 @@ function makeRequest(_Options, _FallbackOptions, _Callback, _eRequest) {
  * @param {boolean} returnRawData Whether the response should be parsed from xml into a podcast JSON object.
  * @returns RSS feed in JSON format. If returnRawData is true, returns unparsed data.
  */
-function requestPodcastFeed(feedUrl, returnRawData) {
+function requestPodcastFeed(feedUrl, returnRawData, maxItems) {
     return new Promise((resolve, reject) => {
 
         let requestConfig = {};
+        let feedUrlObject = null;
+
+        try {
+            feedUrlObject = new URL(feedUrl);
+        } catch (error) {
+            reject(error);
+            return;
+        }
 
         // if proxy is not enabled, explicitly disable for axios
         if (!global.isProxySet()) {
@@ -98,12 +106,15 @@ function requestPodcastFeed(feedUrl, returnRawData) {
             };
         }
 
-        // NOTE: Allow URLs with expired SSL certificate. Do not reject them.
-        // TODO: Could be a config option for the user to enable/disable more security
-        const agent = new https.Agent({
-            rejectUnauthorized: false
-        });
-        requestConfig['httpsAgent'] = agent;
+        if (feedUrlObject.protocol === 'https:') {
+            // NOTE: Allow URLs with expired SSL certificate. Do not reject them.
+            // TODO: Could be a config option for the user to enable/disable more security
+            requestConfig.httpsAgent = new https.Agent({
+                rejectUnauthorized: false
+            });
+        } else if (feedUrlObject.protocol === 'http:') {
+            requestConfig.httpAgent = new http.Agent();
+        }
 
         axiosInstance
             .get(feedUrl, requestConfig)
@@ -115,7 +126,7 @@ function requestPodcastFeed(feedUrl, returnRawData) {
                 }
 
                 if (returnRawData === undefined || returnRawData === false) {
-                    resolve(parseXmlToJson(response.data));
+                    resolve(parseXmlToJson(response.data, maxItems));
                 } else {
                     resolve(response.data);
                 }
@@ -129,70 +140,32 @@ function requestPodcastFeed(feedUrl, returnRawData) {
 }
 module.exports.requestPodcastFeed = requestPodcastFeed;
 
-/** @deprecated */
-// TODO: Remove because it is not being used
-// eslint-disable-next-line no-unused-vars
-function makeFeedRequest(_Feed, _Callback) {
-    if (_Feed instanceof Object) {
-        makeRequest(_Feed, null, _Callback, eRequest.http);
-    } else {
-        if (_Feed.includes('https')) {
-            makeRequest(_Feed, getFeedProxyOptions(_Feed), _Callback, eRequest.https);
-        } else {
-            makeRequest(_Feed, getFeedProxyOptions(_Feed), _Callback, eRequest.http);
-        }
-    }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-
-/** @deprecated */
-// TODO: Remove because it is not being used
-// eslint-disable-next-line no-unused-vars
-function getITunesOptions(_SearchTerm) {
-    let Options = {
-        host: 'itunes.apple.com',
-        method: 'GET',
-        path: '/search?term=' + _SearchTerm + '&media=podcast',
-        port: 443
-    };
-
-    return Options;
-}
-
-/** @deprecated */
-// TODO: Remove because it is not being used
-// eslint-disable-next-line no-unused-vars
-function getITunesProxyOptions(_SearchTerm) {
-    let Options = {
-        host: 'proxy',
-        method: 'GET',
-        path: 'http://itunes.apple.com/search?term=' + _SearchTerm + '&media=podcast',
-        port: 8080
-    };
-
-    return Options;
-}
-
-function getFeedProxyOptions(_Url) {
-    let Options = {
-        host: 'proxy',
-        method: 'GET',
-        path: _Url,
-        port: 8080
-    };
-
-    return Options;
-}
-
-function parseXmlToJson(xml) {
+function parseXmlToJson(xml, maxItems) {
     let rss = { items: [] };
 
-    const parser = new XMLParser({
-        ignoreAttributes: false
-    });
+    const parserOptions = {
+        ignoreAttributes: false,
+        processEntities: {
+            enabled: true,
+            maxTotalExpansions: 10000
+        }
+    };
 
-    const result = parser.parse(xml);
+    let result;
+
+    try {
+        result = new XMLParser(parserOptions).parse(xml);
+    } catch (error) {
+        if (error && error.message && error.message.includes('Entity expansion limit exceeded')) {
+            result = new XMLParser({
+                ignoreAttributes: false,
+                processEntities: false
+            }).parse(xml);
+        } else {
+            throw error;
+        }
+    }
+
     let channel = result.rss && result.rss.channel ? result.rss.channel : result.feed;
     if (Array.isArray(channel)) channel = channel[0];
 
@@ -226,7 +199,9 @@ function parseXmlToJson(xml) {
     }
 
     if (Array.isArray(items)) {
-        items.forEach(val => {
+        const itemsToProcess = maxItems ? items.slice(0, maxItems) : items;
+
+        itemsToProcess.forEach(val => {
             // TODO: Update podcast episode object keys to use camelcase.
             //      This will require updating the names in other files.
             /* eslint-disable camelcase */
@@ -286,8 +261,7 @@ function parseXmlToJson(xml) {
                 obj.itunes_image = val['itunes:image']['@_href'];
             }
 
-            obj.duration = obj.itunes_duration || '';
-            obj.duration = String(obj.duration); // duration is sometimes a number instead of string
+            obj.duration = global.normalizeEpisodeDuration(obj.itunes_duration);
 
             let duration_formatted = '';
             if (obj.duration !== '' && typeof obj.duration === 'string') {
@@ -298,7 +272,7 @@ function parseXmlToJson(xml) {
                     duration_formatted = (timeObject.hours !== '0' ? timeObject.hours + 'h ' : '') + timeObject.minutes + 'min';
                 }
             }
-            obj.duration_formatted = obj.duration === '' ? 'unknown' : duration_formatted;
+            obj.duration_formatted = obj.duration === '' ? '-' : duration_formatted;
 
             obj.description = obj.itunes_subtitle || val['description'];
 
@@ -355,7 +329,7 @@ function updateFeedStatus(feedUrl, status) {
 
         // Update JSON with feeds if there are changes
         if (JsonContentOld !== JsonContentNew) {
-            fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew));
+            fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew, null, 2));
         }
     }
 }
@@ -388,7 +362,7 @@ function updateFeedURLStatus(isURLWorking, _Options) {
 
             // Update JSON with feeds if there are changes
             if (JsonContentOld !== JsonContentNew) {
-                fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew));
+                fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew, null, 2));
             }
         }
     }

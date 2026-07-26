@@ -1,9 +1,8 @@
-::-webkit-scrollbar {
-    /* background-color: #222; */
-    /* width: .8em */
+::-webkit-scrollbar-thumb {
+    background-color: #11111150;
 }
 
-::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb:window-inactive {
     background-color: #11111150;
 }
 
@@ -61,11 +60,15 @@ body {
 }
 
 #menu-refresh:hover {
-    color: #fff;
+    color: #FFF;
 }
 
 #playlist-header h3 {
     border-color: #000;
+}
+
+#playlists ul li:not(.selected):hover {
+    background: #1C1C1C;
 }
 
 footer,
@@ -85,19 +88,6 @@ input {
 /* ------------------------------------------------------------------------------------------------------------------ */
 /* Right */
 
-.playlist-edit-input {
-    background: #444;
-    border-color: #000;
-}
-
-.uncheck svg {
-    fill: #666;
-}
-
-.check svg {
-    fill: #448AFF;
-}
-
 .podcast-entry,
 .settings {
     border-color: #222;
@@ -115,15 +105,18 @@ input {
     fill: #FFF;
 }
 
-.podcast-edit-entry:hover,
 .list-item-row-layout:hover,
 li[aria-label="main-container"]:hover {
-    background: #222!important;
+    background: #222 !important;
 }
 
 .select-episode:hover {
-    /* background: #0288D1; */
     background: #2979FF;
+}
+
+.list-item-row-layout.select-episode:hover,
+li[aria-label="main-container"].select-episode:hover {
+    background: #2979FF !important;
 }
 
 #content-right {
@@ -139,8 +132,17 @@ li[aria-label="main-container"]:hover {
     border-color: #111 !important;
 }
 
+:root {
+    --playlist-input-bg-color: #111;
+    --playlist-input-text-color: #FFF;
+}
+
 #sidebar-toggle:hover, #sidebar-toggle i:hover {
     background: #222 !important;
+}
+
+#content-right-footer {
+    border-top: 1px solid #000 !important;
 }
 
 #content-right-player svg,
@@ -154,15 +156,15 @@ li[aria-label="main-container"]:hover {
 }
 
 #content-right-player-time.active {
-    color: #76a8ff;
+    color: #76A8FF;
 }
 
 #play-pause {
-    color: #ffffff8f !important;
+    color: #FFFFFF8F !important;
 }
 
 #play-pause:hover {
-    color: #fefefe !important;
+    color: #FEFEFE !important;
 }
 
 svg.set-favorite {
@@ -181,7 +183,7 @@ input[id=volume]::-webkit-slider-runnable-track {
 .content-right-player-speed-btn,
 .content-right-header-actions svg,
 .list-item-row-layout {
-    border-color: #222;
+    border-color: #11111150;
     color: #FFF;
     background-color: #11111150;
 }
@@ -198,7 +200,7 @@ input[id=volume]::-webkit-slider-runnable-track {
 
 .content-right-player-speed-btn:hover button,
 .content-right-player-speed-btn:active button {
-    color: #fff;
+    color: #FFF;
 }
 
 [data-tooltip]:after {

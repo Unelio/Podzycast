@@ -1,85 +1,50 @@
-# Poddycast [pre-release] :construction:
+# Podzycast
 
-A Podcast app made with Electron because I love Podcasts.
+**Podzycast** est une application de podcasts linux développée avec Electron, conçue pour offrir une expérience d'écoute simple, rapide et légère.
 
-![screenshot_1](img/favorites3.png)
+![Aperçu de l’application](app.png)
 
-[![Support me!](https://www.buymeacoffee.com/assets/img/custom_images/yellow_img.png)](https://www.buymeacoffee.com/poddycastapp)
+## Installation
 
+Téléchargez l'AppImage depuis la [page des versions](https://github.com/Unelio/Podzycast/releases).
 
-## Table of Contents
-- [Table of Contents](#table-of-contents)
-- [Install](#install)
-- [Platform Support](#platform-support)
-- [Features](#features)
-  - [All New Episodes](#all-new-episodes)
-  - [Browse Podcast Feeds](#browse-podcast-feeds)
-  - [Edit Playlists](#edit-playlists)
-- [Contact](#contact)
+## Fonctionnalités
 
-## Install
+* 🔎 Rechercher des podcasts grâce à l'API iTunes
+* 🌍 Interface disponible en plusieurs langues
+* 📰 Consulter la liste des derniers épisodes publiés
+* 📊 Suivre vos statistiques d'écoute
+* 🎵 Créer, organiser et gérer vos playlists
+* ▶️ Lire les épisodes avec une vitesse de lecture réglable
+* ⏯️ Reprendre automatiquement un épisode là où vous l'aviez interrompu
+* ⚡ Optimisée pour les connexions Internet lentes et les ordinateurs d'entrée de gamme
 
-Download the latest release from the [release page](https://github.com/MrChuckomo/poddycast/releases).
+## Raccourcis clavier
 
-## Documentation
+| Raccourci | Action |
+| --- | --- |
+| Alt | Afficher ou masquer le menu |
+| Ctrl + S | Masquer ou afficher la barre latérale |
+| Ctrl + Alt + L | Basculer vers le thème clair |
+| Ctrl + Alt + D | Basculer vers le thème sombre |
+| Espace | Lecture / pause |
+| Flèche gauche | Revenir de 30 secondes |
+| Flèche droite | Avancer de 30 secondes |
+| + | Augmenter le volume |
+| - | Baisser le volume |
+| Ctrl + 1 | Aller aux nouveaux épisodes |
+| Ctrl + 2 | Aller aux favoris |
+| Ctrl + 3 | Aller à l'historique |
+| Ctrl + 4 | Aller aux statistiques |
+| Ctrl + Alt + M | Activer ou désactiver la zone de notification |
+| Ctrl + Alt + P | Activer ou désactiver le mode proxy |
+| Ctrl + Alt + H | Activer ou désactiver le suivi de l'historique |
+| Ctrl + Maj + I | Afficher le mode développeur |
+| Ctrl + F | Rechercher des podcasts avec l'API iTunes |
+| Ctrl + N | Créer une nouvelle liste de lecture |
 
-For some help and support check out the [documentation](https://www.poddycast.app/).
+## Fork
 
-## Platform Support
+Podzycast est un fork de [Poddycast](https://github.com/MrChuckomo/poddycast), un projet initialement développé par MrChuckomo.
 
-- [x] macOS  
-- [x] Windows
-- [x] Linux
-
-## Features
-
-- Uses the **iTunes API** to search for Podcasts
-- Find all episodes in the **New Episodes** menu item
-- See all your **Favorite Podcasts** in one place
-- Browse through the **History** of podcasts you've already listened to
-- See some **Statistics**
-- Manage **Playlists** for custom playback
-- Progress indicator for each episode
-- OPML Import & Export
-- Dark mode
-- Speedy playback
-- Keyboard shortcuts for audio player actions
-- Proxy mode for company environments
-- Internatialization
-
-### All New Episodes
-
-![New Episodes Screenshot](img/new_episodes3.png)
-
-### Browse Podcast Feeds
-
-![Browse Podcast Feed Screenshot](img/podcast_feed2.png)
-
-### Edit Playlists
-
-![Edit Playlist Screenshot](img/edit_playlist2.png)
-
-### Phone Size 
-
-<img src="img/poddycast-phone-size.png" alt="Phone size" style="height: 600px; display: block; margin-left: auto; margin-right: auto"/>
-
-## Contact
-
-I'm always happy to help, and discuss new features.
-Please use any of these contact options to get in touch.   
-You'll also find more useful stuff about the app, like tutorial and blogposts. 🍀
-
-I'd be happy to hear from you guys 💕
-
-- [poddycast.app](https://www.poddycast.app/)
-- [Twitter: @poddycastapp](https://twitter.com/poddycastapp)
-- [Patreon: @poddycastapp](https://patreon.com/poddycastapp)
-- [Instagram: @poddycastapp](https://instagram.com/poddycastapp)
-- [Buy me a coffee: @poddycastapp](https://www.buymeacoffee.com/poddycastapp)
-
-
-# Sponsorship
-
-Want advertising space? Get in touch with us!
-
-Get your Podcast promoted directly on the screenshot here and/or on the website: [poddycast.app](https://www.poddycast.app/).
+Ce fork vise à faire évoluer le projet en améliorant l'ergonomie, en allégeant l'interface, en proposant un exécutable AppImage simple à utiliser sous Linux et en apportant diverses corrections de bugs.

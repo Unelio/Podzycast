@@ -8,6 +8,8 @@
     display: grid;
     position: fixed;
     overflow: auto;
+    box-sizing: border-box;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 70px 1fr 30px 2fr 60px;
     grid-template-areas:
         "search"
@@ -19,15 +21,17 @@
 
 #search {
     grid-area: search;
-    margin: 0.8em;
     margin-bottom: 2em;
     margin-top: 1em;
     display: flex;
+    gap: 0.5em;
     height: 40px;
     padding-left: 0.5em;
     background: #FFF;
     border-radius: 4px;
     border: 1px solid #E0E0E0;
+    overflow: hidden;
+    box-sizing: border-box;
 }
 
 #search svg {
@@ -39,15 +43,23 @@
 #search input {
     font-size: 16px;
     padding: 0.5em;
-    margin-right: 0.5em;
-    width: calc(100% - 1.2em);
+    margin-right: 0;
+    flex: 1;
+    min-width: 0;
+    width: auto;
     border: 0;
     background-color: inherit;
     outline: none;
+    color: #777 !important;
 }
 
 #menu-refresh:hover {
     color: #000;
+}
+
+#new_list-button:hover {
+    color: #304E81 !important;
+    cursor: pointer;
 }
 
 #menu {
@@ -65,14 +77,14 @@
     padding-top: 0.3em;
     padding-left: 1.2rem;
     padding-right: 0.8em;
-    font-size: .85rem; /* 16px */
+    font-size: .85rem;
     display: grid;
     grid-template-rows: 100%;
     grid-template-columns: 30px 1fr 30px;
 }
 
 #menu ul li:not(.selected):hover {
-    background-color: #dedcdc50;
+    background-color: #DEDCDC50;
 }
 
 #menu ul li span {
@@ -130,7 +142,7 @@
 }
 
 .selected {
-    background-color: #dedcdc;
+    background-color: #DEDCDC;
     
 }
 
@@ -151,7 +163,6 @@
 }
 
 #playlist-header h3 {
-
     margin: 0;
     padding: 0.5em;
     padding-left: 1.2em;
@@ -163,13 +174,7 @@
 
 #playlists {
     grid-area: playlists;
-    /* display: grid; */
     overflow: auto;
-    /* grid-template-columns: 1fr;
-    grid-template-rows: 40px 1fr;
-    grid-template-areas:
-        "playlist-header"
-        "playlist-items"; */
 }
 
 #playlists ul {
@@ -180,17 +185,16 @@
 }
 
 #playlists ul li {
-    /* padding: 0.5em; */
-    padding-left: 0.6em;
+    cursor: pointer;
+    margin: .5rem 1rem;
+    border-radius: .5rem;
+    padding: .2rem;
+    overflow: hidden;
+    font-weight: 300;
 }
 
-#playlists ul li.over {
-    background: #039BE5;
-    color: #FFF;
-}
-
-#playlists ul li.over input {
-    color: #FFF;
+#playlists ul li:not(.selected):hover {
+    background: #ECEBEB;
 }
 
 #playlists ul li input {
@@ -198,20 +202,30 @@
     background: inherit;
     border: none;
     font-size: 14px;
-    line-height: 0.5em;
+    line-height: normal;
     padding: 0.5em;
-    width: calc(100% - 3em);
+    width: 100%;
+    box-sizing: border-box;
+    min-width: 0;
+    background: transparent !important;
 }
 
 #playlists ul li input:disabled {
     user-select: none;
     pointer-events: none;
+    color: #777 !important;
 }
 
 #playlists ul li input:enabled {
-    outline: 1px solid #039BE5;
-    background: #FEFEFE;
-    color: #000;
+    outline: none;
+    background: var(--playlist-input-bg-color);
+    color: #777 !important;
+    caret-color: currentColor;
+}
+
+#playlists ul li input:enabled:focus {
+    outline: none;
+    box-shadow: none;
 }
 
 /* ------------------------------------------------------------------------------------------------------------------ */
@@ -220,7 +234,7 @@ footer {
     grid-area: footer;
     border-top: 1px solid #CCC;
     display: grid;
-    grid-template-columns: 50px 1fr;
+    grid-template-columns: 50px minmax(0, 1fr);
     grid-template-rows: 100%;
     grid-template-areas: "icon input";
 }
@@ -234,8 +248,12 @@ footer svg {
 footer input {
     grid-area: input;
     background: inherit;
+    color: #777 !important;
     border: 0;
     outline: none;
     text-align: left;
     font-size: 16px;
+    width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }

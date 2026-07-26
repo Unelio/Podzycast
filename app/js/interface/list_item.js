@@ -2,7 +2,13 @@
 
 const global = require('../helper/helper_global');
 const animation = require('../domain/animation.js');
-const json2html = require('node-json2html');
+const { translateSync } = require('../helper/i18n');
+
+const podcastArtworkCache = new Map();
+
+function getFavoriteTooltip(isSubscribed) {
+    return translateSync(isSubscribed ? 'Unsubscribe' : 'Subscribe');
+}
 
 const eLayout = {
     row: 'list-item-row-layout',
@@ -42,10 +48,18 @@ function getListItemPart(_Container, _Position) {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-function getImagePart(_Artwork) {
+function getImagePart(_Artwork, _FallbackArtwork) {
     let ImageElement = document.createElement('img');
 
     ImageElement.src = _Artwork;
+
+    if (normalizeArtworkValue(_FallbackArtwork) !== null && normalizeArtworkValue(_FallbackArtwork) !== normalizeArtworkValue(_Artwork)) {
+        ImageElement.dataset.fallbackArtwork = normalizeArtworkValue(_FallbackArtwork);
+        ImageElement.onerror = function () {
+            this.onerror = null;
+            this.src = this.dataset.fallbackArtwork;
+        };
+    }
 
     return ImageElement;
 }
@@ -119,6 +133,13 @@ function getIconButtonPart(_Icon) {
 
     IconButtonElement.innerHTML = _Icon;
     IconButtonElement.classList.add('list-item-icon');
+    IconButtonElement.onclick = function (event) {
+        event.stopPropagation();
+
+        if (event.target === this && this.firstElementChild !== null) {
+            this.firstElementChild.click();
+        }
+    };
 
     return IconButtonElement;
 }
@@ -144,6 +165,15 @@ function getProgressPart(_Progress) {
 }
 module.exports.getProgressPart = getProgressPart;
 
+function rememberPodcastArtwork(channelName, artwork) {
+    if (!channelName || !artwork || artwork === 'undefined') {
+        return;
+    }
+
+    podcastArtworkCache.set(channelName, artwork);
+}
+module.exports.rememberPodcastArtwork = rememberPodcastArtwork;
+
 // * ---------------------------------------------------------------------------------------------------------------------
 // * MARK: NEW Render Section using Json2Html
 
@@ -152,6 +182,8 @@ module.exports.getProgressPart = getProgressPart;
  * @returns {DOMElement}
  */
 function renderNewEpisodeItem(_JsonData) {
+    const json2html = require('node-json2html');
+
     let html = json2html.render(_JsonData,
         {
             '<>': 'li',
@@ -175,7 +207,9 @@ function renderNewEpisodeItem(_JsonData) {
                             '<>': 'img',
                             'class': 'rounded shadow-sm',
                             'style': 'width: 55px; height: 55px',
-                            'src': '${artwork}'
+                            'data-podcast-artwork': '${artwork}',
+                            'src': (obj) => resolveEpisodeArtworkSource(obj),
+                            'onerror': 'this.onerror=null; if (this.dataset.podcastArtwork) { this.src = this.dataset.podcastArtwork; }'
                         },
                         {
                             '<>': 'div',
@@ -190,8 +224,16 @@ function renderNewEpisodeItem(_JsonData) {
                                 },
                                 {
                                     '<>': 'div',
+                                    'class': 'fs-7 opacity-75',
+                                    'html': [
+                                        { '<>': 'i', 'class': 'bi bi-calendar-event pe-1' },
+                                        { '<>': 'span', 'text': '${published}' }
+                                    ]
+                                },
+                                {
+                                    '<>': 'div',
                                     'class': 'fs-7',
-                                    'text': 'by ${channel}'
+                                    'text': '${channel}'
                                 },
                                 {
                                     '<>': 'div',
@@ -231,7 +273,13 @@ function renderNewEpisodeItem(_JsonData) {
                                 // },
                                 {
                                     '<>': 'i',
-                                    'class': 'bi bi-trash3 fs-5 d-block'
+                                    'class': 'bi bi-trash3 fs-5 d-block',
+                                    'title': '${deleteTitle}'
+                                },
+                                {
+                                    '<>': 'i',
+                                    'class': 'bi bi-plus-square fs-5 d-block',
+                                    'title': '${addTitle}'
                                 }
                             ]
                         }
@@ -281,9 +329,62 @@ function renderNewEpisodeItem(_JsonData) {
         'event.stopPropagation(); window.episodeAPI.delete(this, 3)'
     );
 
+    // Action to add episode to a playlist
+    child.querySelector('.bi-plus-square').setAttribute(
+        'onclick',
+        'event.stopPropagation(); window.episodeAPI.add(this)'
+    );
+
     return child;
 }
 module.exports.renderNewEpisodeItem = renderNewEpisodeItem;
+
+function resolveEpisodeArtworkSource(obj) {
+    const episodeArtwork = normalizeArtworkValue(obj.episodeImagekUrl);
+    const podcastArtwork = resolvePodcastArtwork(obj);
+
+    return episodeArtwork || podcastArtwork || '';
+}
+
+function resolvePodcastArtwork(obj) {
+    const cacheArtwork = normalizeArtworkValue(podcastArtworkCache.get(obj.channel));
+    if (cacheArtwork) {
+        return cacheArtwork;
+    }
+
+    const directArtwork = normalizeArtworkValue(obj.artwork);
+    if (directArtwork) {
+        return directArtwork;
+    }
+
+    if (normalizeArtworkValue(obj.channel)) {
+        const storedArtwork100 = normalizeArtworkValue(global.getValueFromFile(global.saveFilePath, 'artworkUrl100', 'collectionName', obj.channel));
+        if (storedArtwork100) {
+            return storedArtwork100;
+        }
+
+        const storedArtwork60 = normalizeArtworkValue(global.getValueFromFile(global.saveFilePath, 'artworkUrl60', 'collectionName', obj.channel));
+        if (storedArtwork60) {
+            return storedArtwork60;
+        }
+    }
+
+    return '';
+}
+
+function normalizeArtworkValue(value) {
+    if (typeof value !== 'string') {
+        return null;
+    }
+
+    const trimmedValue = value.trim();
+
+    if (trimmedValue === '' || trimmedValue === 'undefined' || trimmedValue === 'null') {
+        return null;
+    }
+
+    return trimmedValue;
+}
 
 /**
  * @param {object} _JsonData - Array of objects, keys used in template
@@ -299,6 +400,7 @@ function renderNewSearchResultItem(_JsonData) {
             'title': '${collectionName}',
             'artist': '${artistName}',
             'url': '${feedUrl}',
+            'collectionId': '${collectionId}',
             'artworkUrl': '${artworkUrl100}',
             'html': [
                 {
@@ -348,6 +450,11 @@ function renderNewSearchResultItem(_JsonData) {
     template.innerHTML = html.trim();
 
     let child = template.content.firstElementChild;
+    let favoriteIcon = child.querySelector('.set-favorite') || child.querySelector('.bi-bookmark-heart');
+
+    if (favoriteIcon !== null) {
+        favoriteIcon.setAttribute('title', getFavoriteTooltip(favoriteIcon.classList.contains('set-favorite')));
+    }
 
     // Action to subscribe to the Podcast
     child.querySelector('.bi-bookmark-heart')?.setAttribute(
@@ -359,7 +466,8 @@ function renderNewSearchResultItem(_JsonData) {
             "${_JsonData.artworkUrl30}",
             "${_JsonData.artworkUrl60}",
             "${_JsonData.artworkUrl100}",
-            "${_JsonData.feedUrl}"
+            "${_JsonData.feedUrl}",
+            "${_JsonData.collectionId}"
         )`
     );
 

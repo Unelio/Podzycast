@@ -1,5 +1,6 @@
-.vscode
+.vscode/
+app/builds/
 app/node_modules/
-builds/
-.DS_Store
-test.opml
+app/.cache/
+
+app/package-lock.json

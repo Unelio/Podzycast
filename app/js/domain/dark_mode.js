@@ -39,13 +39,16 @@ function toggleDarkMode(mode) {
 module.exports.toggleDarkMode = toggleDarkMode;
 
 function initDarkMode() {
-    if (global.getPreference('darkmode', false) === true) {
-        addDarkSchemeLink();
-    } else if (global.getPreference('lightmode', false) === true) {
+    if (global.getPreference('darkmode') === false) {
         removeDarkSchemeLinks();
-    } else {
-        addSystemColorSchemeLinks();
+        return;
     }
+
+    if (global.getPreference('darkmode') === undefined) {
+        global.setPreference('darkmode', true);
+    }
+
+    addDarkSchemeLink();
 }
 module.exports.initDarkMode = initDarkMode;
 
@@ -72,6 +75,10 @@ function removeDarkSchemeLinks() {
  * @private
  */
 function addDarkSchemeLink() {
+    if (document.querySelector('link[href="./css/dark_layout.css"]:not([media])') !== null) {
+        return;
+    }
+
     let stylesheet = document.createElement('link');
     stylesheet.setAttribute('rel', 'stylesheet');
     stylesheet.setAttribute('href', './css/dark_layout.css');
@@ -82,6 +89,10 @@ function addDarkSchemeLink() {
  * @private
  */
 function addSystemColorSchemeLinks() {
+    if (document.querySelector('link[href="./css/dark_layout.css"][media="(prefers-color-scheme: dark)"]') !== null) {
+        return;
+    }
+
     let stylesheet = document.createElement('link');
     stylesheet.setAttribute('rel', 'stylesheet');
     stylesheet.setAttribute('href', './css/dark_layout.css');

@@ -1,25 +1,25 @@
-@import url('https://fonts.googleapis.com/css?family=Roboto');
-
 ::-webkit-scrollbar {
     width: .8em;
 }
 
 ::-webkit-scrollbar-thumb:window-inactive,
 ::-webkit-scrollbar-thumb {
-    background: #dedede;
+    background: #DEDEDE;
     border-radius: .5rem;
 }
 
 
 ::-webkit-scrollbar-thumb:hover {
-    background-color: #bebebe;
+    background-color: #BEBEBE;
 }
 
 :root {
     --primary-color: #2979FF;
-    --episode-item-bg-color: #dedcdc50;
-    --progress-bg-color: #dedcdc50;
-    --progress-color: #b7b7b780;
+    --episode-item-bg-color: #DEDCDC50;
+    --progress-bg-color: #DEDCDC50;
+    --progress-color: #B7B7B780;
+    --playlist-input-bg-color: #FEFEFE;
+    --playlist-input-text-color: #000;
 }
 
 .fs-7 {
@@ -48,7 +48,7 @@ body {
     visibility: hidden;
     width: 120px;
     background-color: black;
-    color: #fff;
+    color: #FFF;
     text-align: center;
     padding: 5px 0;
     border-radius: 6px;

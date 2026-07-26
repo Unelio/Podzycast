@@ -68,6 +68,24 @@ function getEpisodesInPlayist(_PlaylistName) {
 
     for (let i = 0; i < JsonContent.length; i++) {
         if (_PlaylistName !== JsonContent[i].playlistName) { continue }
+
+        if (Array.isArray(JsonContent[i].episodeList)) {
+            for (let e = 0; e < JsonContent[i].episodeList.length; e++) {
+                const PlaylistEpisode = JsonContent[i].episodeList[e];
+
+                Episodes.push({
+                    'channel': PlaylistEpisode.channelName,
+                    'title': PlaylistEpisode.episodeTitle,
+                    'type': PlaylistEpisode.episodeType,
+                    'url': PlaylistEpisode.episodeUrl,
+                    'length': PlaylistEpisode.episodeLength || PlaylistEpisode.duration,
+                    'artworkUrl': PlaylistEpisode.artworkUrl || PlaylistEpisode.episodeImage,
+                    'episodeImagekUrl': PlaylistEpisode.episodeImage,
+                    'onclick': 'window.audioAPI.clickEpisode(this)',
+                });
+            }
+        }
+
         if (!global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) { continue }
 
         let NewEpisodesJsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));

@@ -28,6 +28,7 @@ function buildResults(searchData) {
             'artworkUrl60': episode.artworkUrl60,
             'artworkUrl600': episode.artworkUrl600,
             'collectionName': episode.collectionName,
+            'collectionId': episode.collectionId,
             'feedUrl': episode.feedUrl
         };
 
@@ -58,6 +59,7 @@ function buildDiscover(searchData) {
             'artworkUrl60': episode.artworkUrl60,
             'artworkUrl600': episode.artworkUrl600,
             'collectionName': episode.collectionName,
+            'collectionId': episode.collectionId,
             'feedUrl': episode.feedUrl
         };
 

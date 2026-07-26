@@ -1,12 +1,10 @@
-.list-item-box-layout {}
-
 .list-item-row-layout {
     display: grid;
     grid-template-rows: 1fr;
     font-size: 14px;
     min-height: 2.7em;
     height: auto;
-    background-color: #dedcdc50;
+    background-color: #DEDCDC50;
     border-radius: .5rem;
     padding: .7rem;
     padding-left: 1.5em;
@@ -15,12 +13,12 @@
 
 .list-item-row-layout:hover,
 li[aria-label="main-container"]:hover {
-    background-color: #ececec!important;
+    background-color: #ECECEC !important;
 }
 
 .select-episode:hover,
 li[aria-label="main-container"].select-episode:hover {
-    background-color: var(--primary-color)!important;
+    background-color: var(--primary-color) !important;
 }
 
 .list-item-row-layout img {
@@ -41,7 +39,13 @@ li[aria-label="main-container"].select-episode:hover {
 
 .list-item-icon:hover .bi-trash3,
 div[aria-label="podcast-actions"] .bi-trash3:hover {
-    color: #dc3545!important;
+    color: #DC3545 !important;
+    cursor: pointer;
+}
+
+.list-item-icon:hover .bi-plus-square,
+div[aria-label="podcast-actions"] .bi-plus-square:hover {
+    color: #304E81 !important;
     cursor: pointer;
 }
 
@@ -68,6 +72,10 @@ div[aria-label="podcast-actions"] .bi-trash3:hover {
     padding-left: 0.5em;
 }
 
+.list-item-description i.bi-info-circle {
+    cursor: pointer;
+}
+
 .list-item-bold-text {
     font-weight: bold;
 }
@@ -91,5 +99,15 @@ div[aria-label="podcast-actions"] .bi-trash3:hover {
 }
 
 i.bi.bi-bookmark-heart.opacity-50:hover {
-    opacity: 1!important;
+    opacity: 1 !important;
+    cursor: pointer;
+}
+
+i.bi.bi-bookmark-heart.opacity-50 {
+    cursor: pointer;
+}
+
+i.bi.bi-bookmark-heart-fill.set-favorite,
+.set-favorite {
+    cursor: pointer;
 }

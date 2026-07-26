@@ -29,6 +29,14 @@ class ITunesSearchApi {
     }
 
     /**
+     * Lookup a podcast by collection id.
+     * @param {String|Number} collectionId
+     */
+    lookup(collectionId) {
+        return `${this.baseUrl}lookup?id=${collectionId}&entity=podcast`;
+    }
+
+    /**
      * Search for a Top 10 (e.g. category).
      * @param {String} searchTerm
      */

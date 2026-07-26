@@ -9,19 +9,21 @@ const sidebar = require('../domain/sidebar');
 // GLOBAL
 // ---------------------------------------------------------------------------------------------------------------------
 
-const saveDirPath = os.homedir() + '/poddycast-data';
-const saveFilePath = saveDirPath + '/poddycast-favorite_podcasts.json';
-const newEpisodesSaveFilePath = saveDirPath + '/poddycast-new_episodes.json';
-const archivedFilePath = saveDirPath + '/poddycast-archived_episodes.json';
-const playlistFilePath = saveDirPath + '/poddycast-playlists.json';
-const settingsFilePath = saveDirPath + '/poddycast-podcast_settings.json';
-const preferencesFilePath = saveDirPath + '/poddycast-app_preferences.json';
-const recentEpisodePath = saveDirPath + '/poddycast-recent_episodes.json';
+const saveDirPath = os.homedir() + (process.platform === 'linux' ? '/.podzycast' : '/podzycast-data');
+const saveFilePath = saveDirPath + '/podzycast-favorite_podcasts.json';
+const newEpisodesSaveFilePath = saveDirPath + '/podzycast-new_episodes.json';
+const archivedFilePath = saveDirPath + '/podzycast-archived_episodes.json';
+const statisticsFilePath = saveDirPath + '/podzycast-statistics.json';
+const playlistFilePath = saveDirPath + '/podzycast-playlists.json';
+const settingsFilePath = saveDirPath + '/podzycast-podcast_settings.json';
+const preferencesFilePath = saveDirPath + '/podzycast-app_preferences.json';
+const recentEpisodePath = saveDirPath + '/podzycast-recent_episodes.json';
 
 module.exports.saveDirPath = saveDirPath;
 module.exports.saveFilePath = saveFilePath;
 module.exports.newEpisodesSaveFilePath = newEpisodesSaveFilePath;
 module.exports.archivedFilePath = archivedFilePath;
+module.exports.statisticsFilePath = statisticsFilePath;
 module.exports.playlistFilePath = playlistFilePath;
 module.exports.settingsFilePath = settingsFilePath;
 module.exports.preferencesFilePath = preferencesFilePath;
@@ -52,9 +54,18 @@ function init() {
         fs.openSync(archivedFilePath, 'w');
     }
 
+    if (!fs.existsSync(statisticsFilePath)) {
+        fs.openSync(statisticsFilePath, 'w');
+    }
+
     if (!fs.existsSync(playlistFilePath)) {
         fs.openSync(playlistFilePath, 'w');
     }
+
+    pruneNewEpisodesFile();
+
+    pruneHistoryFile();
+    refreshStatisticsFile();
 
     // check if user has old settings file
     if (fs.existsSync(settingsFilePath)) {
@@ -64,11 +75,27 @@ function init() {
     if (!fs.existsSync(preferencesFilePath)) {
         fs.openSync(preferencesFilePath, 'w');
 
-        setPreference('darkmode', false);
-        setPreference('minimize', false);
+        setPreference('darkmode', true);
         setPreference('proxymode', false);
         setPreference('playspeed', 1.0);
         setPreference('volume', 0.75);
+        setPreference('tray_enabled', false);
+        setPreference('menu_bar_visible', false);
+    } else if (fileExistsAndIsNotEmpty(preferencesFilePath)) {
+        const preferencesContent = JSON.parse(fs.readFileSync(preferencesFilePath, 'utf-8'));
+
+        if (Object.prototype.hasOwnProperty.call(preferencesContent, 'minimize')) {
+            delete preferencesContent.minimize;
+            fs.writeFileSync(preferencesFilePath, JSON.stringify(preferencesContent, null, 4));
+        }
+    }
+
+    if (getPreference('tray_enabled') === undefined) {
+        setPreference('tray_enabled', false);
+    }
+
+    if (getPreference('menu_bar_visible') === undefined) {
+        setPreference('menu_bar_visible', false);
     }
 
     darkMode.initDarkMode();
@@ -178,6 +205,73 @@ function isEpisodeAlreadySaved(_EpisodeTitle) {
 }
 module.exports.isEpisodeAlreadySaved = isEpisodeAlreadySaved;
 
+function isEpisodeInNewEpisodes(_EpisodeUrl) {
+    let EpisodeExists = false;
+    const normalizedEpisodeUrl = normalizeEpisodeUrl(_EpisodeUrl);
+
+    if (fs.readFileSync(newEpisodesSaveFilePath, 'utf-8') !== '') {
+        let JsonContent = JSON.parse(fs.readFileSync(newEpisodesSaveFilePath, 'utf-8'));
+
+        for (let i = 0; i < JsonContent.length; i ++) {
+            if (normalizeEpisodeUrl(JsonContent[i].episodeUrl) === normalizedEpisodeUrl) {
+                EpisodeExists = true;
+                break;
+            }
+        }
+    }
+
+    return EpisodeExists;
+}
+module.exports.isEpisodeInNewEpisodes = isEpisodeInNewEpisodes;
+
+function normalizeEpisodeUrl(value) {
+    if (typeof value !== 'string') {
+        return '';
+    }
+
+    return value.replace(/&amp;/g, '&').trim();
+}
+
+module.exports.normalizeEpisodeUrl = normalizeEpisodeUrl;
+
+function getEpisodeIdentity(episode) {
+    if (episode === null || episode === undefined || typeof episode !== 'object') {
+        return '';
+    }
+
+    const normalizedUrl = normalizeEpisodeUrl(episode.episodeUrl);
+
+    if (normalizedUrl !== '') {
+        return normalizedUrl;
+    }
+
+    return [episode.channelName || '', episode.episodeTitle || ''].join('::').trim();
+}
+
+function filterArchivedEpisodes(episodes) {
+    const archivedEpisodes = readJsonArray(archivedFilePath);
+
+    if (archivedEpisodes.length === 0) {
+        return episodes.slice();
+    }
+
+    const archivedEpisodeIdentities = new Set();
+
+    for (let i = 0; i < archivedEpisodes.length; i++) {
+        const identity = getEpisodeIdentity(archivedEpisodes[i]);
+
+        if (identity !== '') {
+            archivedEpisodeIdentities.add(identity);
+        }
+    }
+
+    if (archivedEpisodeIdentities.size === 0) {
+        return episodes.slice();
+    }
+
+    return episodes.filter((episode) => !archivedEpisodeIdentities.has(getEpisodeIdentity(episode)));
+}
+
 function getFeedRecentEpisodeDate(feedUrl) {
     if (fileExistsAndIsNotEmpty(recentEpisodePath)) {
         const jsonContent = JSON.parse(fs.readFileSync(recentEpisodePath, 'utf-8'));
@@ -196,9 +290,293 @@ function addRecentEpisode(feedUrl, episodeDate) {
 
     jsonContent[feedUrl] = episodeDate;
 
-    fs.writeFileSync(recentEpisodePath, JSON.stringify(jsonContent));
+    fs.writeFileSync(recentEpisodePath, JSON.stringify(jsonContent, null, 2));
 }
 module.exports.addRecentEpisode = addRecentEpisode;
+
+function readJsonArray(filePath) {
+    if (!fileExistsAndIsNotEmpty(filePath)) {
+        return [];
+    }
+
+    return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+}
+
+function getListeningSeconds(episode) {
+    const listenedSeconds = Number(episode.listenedSeconds);
+
+    if (Number.isFinite(listenedSeconds) && listenedSeconds > 0) {
+        return listenedSeconds;
+    }
+
+    const playbackPosition = Number(episode.playbackPosition);
+    return Number.isFinite(playbackPosition) && playbackPosition > 0 ? playbackPosition : 0;
+}
+
+function getPodcastName(entry) {
+    return entry.channelName || entry.collectionName || '';
+}
+
+function getStatisticsBase() {
+    return {
+        version: 1,
+        subscribedPodcastsCount: 0,
+        totalListeningSeconds: 0,
+        podcastsWithListeningTime: 0,
+        neverListenedPodcastsCount: 0,
+        averageListeningSecondsPerPodcast: 0,
+        completedEpisodesCount: 0,
+        playlistsCount: 0,
+        podcastListeningSeconds: {},
+        mostListenedPodcast: {
+            channelName: 'None',
+            listeningSeconds: 0
+        },
+        leastListenedPodcast: {
+            channelName: 'None',
+            listeningSeconds: 0
+        },
+        updatedAt: null
+    };
+}
+
+function refreshStatisticsFile() {
+    const statisticsContent = getStatisticsBase();
+    const subscriptions = readJsonArray(saveFilePath);
+    const subscribedPodcastNames = new Set(subscriptions.map((podcast) => getPodcastName(podcast)));
+    const podcastListeningSeconds = new Map();
+
+    statisticsContent.subscribedPodcastsCount = subscriptions.length;
+    statisticsContent.playlistsCount = readJsonArray(playlistFilePath).length;
+    statisticsContent.completedEpisodesCount = 0;
+
+    for (let i = 0; i < subscriptions.length; i++) {
+        podcastListeningSeconds.set(getPodcastName(subscriptions[i]), 0);
+    }
+
+    const archivedEpisodes = readJsonArray(archivedFilePath);
+    for (let i = 0; i < archivedEpisodes.length; i++) {
+        const podcastName = getPodcastName(archivedEpisodes[i]);
+
+        if (!subscribedPodcastNames.has(podcastName)) {
+            continue;
+        }
+
+        const listenedSeconds = getListeningSeconds(archivedEpisodes[i]);
+        podcastListeningSeconds.set(podcastName, (podcastListeningSeconds.get(podcastName) || 0) + listenedSeconds);
+        statisticsContent.completedEpisodesCount++;
+    }
+
+    const newEpisodes = readJsonArray(newEpisodesSaveFilePath);
+    for (let i = 0; i < newEpisodes.length; i++) {
+        const podcastName = getPodcastName(newEpisodes[i]);
+
+        if (!subscribedPodcastNames.has(podcastName)) {
+            continue;
+        }
+
+        const listenedSeconds = getListeningSeconds(newEpisodes[i]);
+        podcastListeningSeconds.set(podcastName, (podcastListeningSeconds.get(podcastName) || 0) + listenedSeconds);
+    }
+
+    let mostListenedPodcast = {
+        channelName: 'None',
+        listeningSeconds: 0
+    };
+    let leastListenedPodcast = {
+        channelName: 'None',
+        listeningSeconds: 0
+    };
+
+    podcastListeningSeconds.forEach((listeningSeconds, channelName) => {
+        statisticsContent.podcastListeningSeconds[channelName] = listeningSeconds;
+        statisticsContent.totalListeningSeconds += listeningSeconds;
+
+        if (listeningSeconds > 0) {
+            statisticsContent.podcastsWithListeningTime++;
+        }
+
+        if (mostListenedPodcast.channelName === 'None' || listeningSeconds > mostListenedPodcast.listeningSeconds) {
+            mostListenedPodcast = {
+                channelName,
+                listeningSeconds
+            };
+        }
+
+        if (leastListenedPodcast.channelName === 'None' || listeningSeconds < leastListenedPodcast.listeningSeconds) {
+            leastListenedPodcast = {
+                channelName,
+                listeningSeconds
+            };
+        }
+    });
+
+    statisticsContent.neverListenedPodcastsCount = statisticsContent.subscribedPodcastsCount - statisticsContent.podcastsWithListeningTime;
+    statisticsContent.averageListeningSecondsPerPodcast = (statisticsContent.subscribedPodcastsCount > 0)
+        ? Math.floor(statisticsContent.totalListeningSeconds / statisticsContent.subscribedPodcastsCount)
+        : 0;
+    statisticsContent.mostListenedPodcast = mostListenedPodcast;
+    statisticsContent.leastListenedPodcast = (statisticsContent.subscribedPodcastsCount > 0)
+        ? leastListenedPodcast
+        : {
+            channelName: 'None',
+            listeningSeconds: 0
+        };
+    statisticsContent.updatedAt = new Date().toISOString();
+
+    fs.writeFileSync(statisticsFilePath, JSON.stringify(statisticsContent, null, 2));
+}
+module.exports.refreshStatisticsFile = refreshStatisticsFile;
+
+function getStatisticsContent() {
+    refreshStatisticsFile();
+
+    return JSON.parse(fs.readFileSync(statisticsFilePath, 'utf-8'));
+}
+module.exports.getStatisticsContent = getStatisticsContent;
+
+function formatListeningDuration(seconds) {
+    let remainingSeconds = Math.max(0, Math.floor(seconds));
+
+    const minutes = Math.floor(remainingSeconds / 60);
+    remainingSeconds -= minutes * 60;
+
+    const hours = Math.floor(minutes / 60);
+    const displayedMinutes = minutes % 60;
+
+    const days = Math.floor(hours / 24);
+    const displayedHours = hours % 24;
+
+    const months = Math.floor(days / 30);
+    const displayedDays = days % 30;
+
+    const years = Math.floor(months / 12);
+    const displayedMonths = months % 12;
+
+    const parts = [];
+
+    if (years > 0) {
+        parts.push(years + 'y');
+    }
+
+    if (displayedMonths > 0) {
+        parts.push(displayedMonths + 'mo');
+    }
+
+    if (displayedDays > 0) {
+        parts.push(displayedDays + 'd');
+    }
+
+    if (displayedHours > 0) {
+        parts.push(displayedHours + 'h');
+    }
+
+    parts.push(displayedMinutes + 'm');
+
+    return parts.join(' ');
+}
+module.exports.formatListeningDuration = formatListeningDuration;
+
+function getPublishedTimestamp(value) {
+    if (value === undefined || value === null) {
+        return 0;
+    }
+
+    const timestamp = new Date(value).getTime();
+    return Number.isNaN(timestamp) ? 0 : timestamp;
+}
+
+function pruneHistoryFile() {
+    if (!fileExistsAndIsNotEmpty(archivedFilePath)) {
+        return;
+    }
+
+    const archivedFileContent = fs.readFileSync(archivedFilePath, 'utf-8');
+    let archivedContent = JSON.parse(archivedFileContent);
+
+    if (!fileExistsAndIsNotEmpty(newEpisodesSaveFilePath)) {
+        if (archivedContent.length > 100) {
+            archivedContent = archivedContent.slice(archivedContent.length - 100);
+        }
+
+        const formattedArchiveContent = JSON.stringify(archivedContent, null, 2);
+
+        if (archivedFileContent !== formattedArchiveContent) {
+            fs.writeFileSync(archivedFilePath, formattedArchiveContent);
+        }
+
+        return;
+    }
+
+    const visibleEpisodes = JSON.parse(fs.readFileSync(newEpisodesSaveFilePath, 'utf-8'));
+    const cutoffByPodcast = new Map();
+
+    for (let i = 0; i < visibleEpisodes.length; i++) {
+        const episode = visibleEpisodes[i];
+        const podcastName = episode.channelName || '';
+        const episodeTimestamp = getPublishedTimestamp(episode.published);
+
+        if (!cutoffByPodcast.has(podcastName) || episodeTimestamp < cutoffByPodcast.get(podcastName)) {
+            cutoffByPodcast.set(podcastName, episodeTimestamp);
+        }
+    }
+
+    const filteredContent = [];
+
+    for (let i = 0; i < archivedContent.length; i++) {
+        const archivedEpisode = archivedContent[i];
+        const podcastName = archivedEpisode.channelName || '';
+        const cutoffTimestamp = cutoffByPodcast.get(podcastName);
+        const archivedTimestamp = getPublishedTimestamp(archivedEpisode.published);
+
+        if (cutoffTimestamp === undefined || archivedTimestamp === 0) {
+            filteredContent.push(archivedEpisode);
+            continue;
+        }
+
+        if (archivedTimestamp >= cutoffTimestamp) {
+            filteredContent.push(archivedEpisode);
+        }
+    }
+
+    const normalizedContent = (filteredContent.length > 100)
+        ? filteredContent.slice(filteredContent.length - 100)
+        : filteredContent;
+
+    const formattedArchiveContent = JSON.stringify(normalizedContent, null, 2);
+
+    if (archivedFileContent !== formattedArchiveContent) {
+        fs.writeFileSync(archivedFilePath, formattedArchiveContent);
+    }
+}
+module.exports.pruneHistoryFile = pruneHistoryFile;
+
+function pruneNewEpisodesFile() {
+    if (!fileExistsAndIsNotEmpty(newEpisodesSaveFilePath)) {
+        return;
+    }
+
+    const newEpisodesContent = JSON.parse(fs.readFileSync(newEpisodesSaveFilePath, 'utf-8'));
+    const normalizedContent = filterArchivedEpisodes(newEpisodesContent)
+        .filter((episode) => episode !== null && typeof episode === 'object')
+        .sort((left, right) => {
+            const publishedDiff = getPublishedTimestamp(right.published) - getPublishedTimestamp(left.published);
+
+            if (publishedDiff !== 0) {
+                return publishedDiff;
+            }
+
+            return (right.episodeTitle || '').localeCompare(left.episodeTitle || '');
+        })
+        .slice(0, 100);
+
+    const formattedNewEpisodesContent = JSON.stringify(normalizedContent, null, 2);
+
+    if (fs.readFileSync(newEpisodesSaveFilePath, 'utf-8') !== formattedNewEpisodesContent) {
+        fs.writeFileSync(newEpisodesSaveFilePath, formattedNewEpisodesContent);
+    }
+}
+module.exports.pruneNewEpisodesFile = pruneNewEpisodesFile;
 
 function isAlreadyInPlaylist(_ListName, _PodcastName) {
     let JsonContent = JSON.parse(fs.readFileSync(playlistFilePath, 'utf-8'));
@@ -222,12 +600,15 @@ module.exports.isAlreadyInPlaylist = isAlreadyInPlaylist;
 
 function getValueFromFile(_File, _DestinationTag, _ReferenceTag, _Value) {
     let DestinationValue = null;
+    const normalizedValue = (_ReferenceTag === 'episodeUrl') ? normalizeEpisodeUrl(_Value) : _Value;
 
     if (fileExistsAndIsNotEmpty(_File)) {
         let JsonContent = JSON.parse(fs.readFileSync(_File, 'utf-8'));
 
         for (let i = 0; i < JsonContent.length; i++) {
-            if (JsonContent[i][_ReferenceTag] === _Value) {
+            const currentValue = (_ReferenceTag === 'episodeUrl') ? normalizeEpisodeUrl(JsonContent[i][_ReferenceTag]) : JsonContent[i][_ReferenceTag];
+
+            if (currentValue === normalizedValue) {
                 DestinationValue = JsonContent[i][_DestinationTag];
                 break;
             }
@@ -298,6 +679,28 @@ function parseFeedEpisodeDuration(_Duration) {
 }
 module.exports.parseFeedEpisodeDuration = parseFeedEpisodeDuration;
 
+function normalizeEpisodeDuration(_Duration) {
+    if (_Duration === undefined || _Duration === null) {
+        return '';
+    }
+
+    const Duration = String(_Duration).trim();
+
+    if (Duration === '' || Duration.toLowerCase() === 'unknown') {
+        return '';
+    }
+
+    return Duration;
+}
+module.exports.normalizeEpisodeDuration = normalizeEpisodeDuration;
+
+function isPlayableEpisodeDuration(_Duration) {
+    const normalizedDuration = normalizeEpisodeDuration(_Duration);
+
+    return normalizedDuration !== '' && normalizedDuration !== '-';
+}
+module.exports.isPlayableEpisodeDuration = isPlayableEpisodeDuration;
+
 // ---------------------------------------------------------------------------------------------------------------------
 // SETTINGS
 // ---------------------------------------------------------------------------------------------------------------------
@@ -327,14 +730,14 @@ function addToSettings(_PodcastName, _FeedUrl) {
         if (fileExistsAndIsNotEmpty(settingsFilePath)) {
             JsonContent = JSON.parse(fs.readFileSync(settingsFilePath, 'utf-8'));
         } else {
-            fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent));
+            fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent, null, 2));
         }
 
         if (!isInSettings(_FeedUrl)) {
             JsonContent.push(SettingsObject);
         }
 
-        fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent, null, 2));
     }
 }
 
@@ -414,7 +817,7 @@ function changeSettings(_FeedUrl, _ToInbox) {
             }
         }
 
-        fs.writeFileSync(saveFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(saveFilePath, JSON.stringify(JsonContent, null, 2));
     }
 }
 
@@ -429,7 +832,7 @@ function setIsAddedToInbox(_FeedUrl, _ToInbox) {
             }
         }
 
-        fs.writeFileSync(saveFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(saveFilePath, JSON.stringify(JsonContent, null, 2));
     }
 }
 module.exports.setIsAddedToInbox = setIsAddedToInbox;

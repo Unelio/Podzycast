@@ -1,18 +1,145 @@
 'use strict';
 
-const { app, BrowserWindow, ipcMain, Menu, Tray, dialog } = require('electron');
+const { app, BrowserWindow, globalShortcut, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 const url = require('url');
 const fs = require('fs');
 
-const { getPreference, isDarwin, isLinux, isWindows } = require('./js/helper/helper_global');
+const { getPreference, isDarwin, isLinux, isWindows, preferencesFilePath, saveDirPath } = require('./js/helper/helper_global');
 const global = require('./js/helper/helper_global');
 
-// Create variables for appIcon, trayIcon, win
+app.setName('Podzycast');
+
+// Create variables for appIcon, trayIcon, windowIcon, win
 // to prevent their removal by garbage collection
+let trayEnabled = getPreference('tray_enabled', false);
+let menuBarVisible = getPreference('menu_bar_visible', false);
+
 let appIcon = null;
 let trayIcon = null;
+let windowIcon = null;
 let win;
+let lastNormalWindowBounds = null;
+let isQuitting = false;
+
+const DEFAULT_WINDOW_BOUNDS = {
+    height: 900,
+    width: 1400
+};
+
+function ensurePreferencesFile() {
+    if (!fs.existsSync(saveDirPath)) {
+        fs.mkdirSync(saveDirPath, { recursive: true });
+    }
+
+    if (!fs.existsSync(preferencesFilePath)) {
+        fs.writeFileSync(preferencesFilePath, '{}');
+    }
+}
+
+function readStoredWindowState() {
+    ensurePreferencesFile();
+
+    const savedState = getPreference('window_state', null);
+
+    if (savedState === null || typeof savedState !== 'object') {
+        return {
+            bounds: { ...DEFAULT_WINDOW_BOUNDS },
+            isMaximized: false,
+            isMinimized: false
+        };
+    }
+
+    const bounds = savedState.bounds && typeof savedState.bounds === 'object' ? savedState.bounds : {};
+
+    return {
+        bounds: {
+            height: Math.max(Number(bounds.height) || DEFAULT_WINDOW_BOUNDS.height, DEFAULT_WINDOW_BOUNDS.height),
+            width: Math.max(Number(bounds.width) || DEFAULT_WINDOW_BOUNDS.width, DEFAULT_WINDOW_BOUNDS.width),
+            x: Number.isFinite(Number(bounds.x)) ? Number(bounds.x) : undefined,
+            y: Number.isFinite(Number(bounds.y)) ? Number(bounds.y) : undefined
+        },
+        isMaximized: Boolean(savedState.isMaximized),
+        isMinimized: Boolean(savedState.isMinimized)
+    };
+}
+
+function saveWindowState() {
+    if (!win) {
+        return;
+    }
+
+    ensurePreferencesFile();
+
+    const isMaximized = win.isMaximized();
+    const isMinimized = win.isMinimized();
+    const bounds = isMaximized
+        ? (lastNormalWindowBounds || win.getNormalBounds())
+        : (isMinimized && lastNormalWindowBounds ? lastNormalWindowBounds : win.getBounds());
+
+    if (!isMinimized && !isMaximized) {
+        lastNormalWindowBounds = {
+            height: bounds.height,
+            width: bounds.width,
+            x: bounds.x,
+            y: bounds.y
+        };
+    } else if (isMaximized && !lastNormalWindowBounds) {
+        lastNormalWindowBounds = {
+            height: bounds.height,
+            width: bounds.width,
+            x: bounds.x,
+            y: bounds.y
+        };
+    }
+
+    global.setPreference('window_state', {
+        bounds: {
+            height: Math.max(bounds.height, DEFAULT_WINDOW_BOUNDS.height),
+            width: Math.max(bounds.width, DEFAULT_WINDOW_BOUNDS.width),
+            x: bounds.x,
+            y: bounds.y
+        },
+        isMaximized,
+        isMinimized
+    });
+}
+
+function registerDevToolsShortcut() {
+    globalShortcut.unregister('CommandOrControl+Shift+I');
+
+    globalShortcut.register('CommandOrControl+Shift+I', () => {
+        if (!win) {
+            return;
+        }
+
+        win.webContents.toggleDevTools();
+    });
+}
+
+function registerSearchShortcut() {
+    globalShortcut.unregister('CommandOrControl+F');
+
+    globalShortcut.register('CommandOrControl+F', () => {
+        if (!win || win.isDestroyed()) {
+            return;
+        }
+
+        win.webContents.send('trigger-menu', 'menu-search-input');
+    });
+}
+
+function registerNewListShortcut() {
+    globalShortcut.unregister('CommandOrControl+N');
+
+    globalShortcut.register('CommandOrControl+N', () => {
+        if (!win || win.isDestroyed()) {
+            return;
+        }
+
+        win.webContents.send('trigger-menu', 'menu-new_list-input');
+    });
+}
 
 // Request lock to allow only one instance
 // of the app running at the time.
@@ -20,27 +147,56 @@ const gotTheLock = app.requestSingleInstanceLock();
 
 // Load proper icon for specific platform
 if (isDarwin) {
-    trayIcon = path.join(__dirname, './img/poddycast-app_icon-16x16.png');
+    trayIcon = path.join(__dirname, './img/podzycast-app_icon-16x16.png');
+    windowIcon = trayIcon;
 } else if (isLinux) {
-    trayIcon = path.join(__dirname, './img/poddycast-app_icon.png');
+    trayIcon = path.join(__dirname, './img/podzycast-app_icon_white.png');
+    windowIcon = path.join(__dirname, './img/podzycast-app_icon.png');
 } else if (isWindows) {
-    trayIcon = path.join(__dirname, './img/poddycast-app_icon.ico');
+    trayIcon = path.join(__dirname, './img/podzycast-app_icon_white.ico');
+    windowIcon = trayIcon;
 }
 
 function createWindow() {
-    win = new BrowserWindow ({
-        height: 600,
-        width: 1000,
-        icon: trayIcon,
-        minHeight: 600,
-        minWidth: 425,
+    const windowState = readStoredWindowState();
+    trayEnabled = getPreference('tray_enabled', false);
+    menuBarVisible = getPreference('menu_bar_visible', false);
+    const shouldStartMinimized = trayEnabled && windowState.isMinimized && !windowState.isMaximized;
+
+    const windowOptions = {
+        height: windowState.bounds.height,
+        width: windowState.bounds.width,
+        backgroundColor: '#222222',
+        icon: windowIcon,
+        autoHideMenuBar: !menuBarVisible,
+        minHeight: 900,
+        minWidth: 1400,
+        show: false,
         webPreferences: {
             nodeIntegration: false,
             contextIsolation: true,
             sandbox: false,
             preload: path.join(__dirname, 'preload.js')
         }
-    });
+    };
+
+    if (windowState.bounds.x !== undefined) {
+        windowOptions.x = windowState.bounds.x;
+    }
+
+    if (windowState.bounds.y !== undefined) {
+        windowOptions.y = windowState.bounds.y;
+    }
+
+    win = new BrowserWindow(windowOptions);
+    win.setAutoHideMenuBar(!menuBarVisible);
+    win.setMenuBarVisibility(menuBarVisible);
+    lastNormalWindowBounds = {
+        height: windowState.bounds.height,
+        width: windowState.bounds.width,
+        x: windowState.bounds.x,
+        y: windowState.bounds.y
+    };
 
     win.loadURL(url.format({
         pathname: path.join(__dirname, 'index.html'),
@@ -51,14 +207,73 @@ function createWindow() {
     // Load language file
     const file = path.join(__dirname, 'translations/' + app.getLocale() + '.json');
     const defaultFile = path.join(__dirname, 'translations/en.json');
-    const loadedLanguage = JSON.parse(fs.readFileSync((fs.existsSync(file)) ? file : defaultFile), 'utf8');
+    const loadedLanguage = JSON.parse(fs.readFileSync((fs.existsSync(file)) ? file : defaultFile, 'utf8'));
 
     function translate(_Phrase) {
         return ((loadedLanguage[_Phrase] === undefined) ? _Phrase : loadedLanguage[_Phrase]);
     }
 
+    function updateTrayMenuItem() {
+        const menu = Menu.getApplicationMenu();
+
+        if (!menu) {
+            return;
+        }
+
+        const trayMenuItem = menu.getMenuItemById('tray_enabled');
+
+        if (trayMenuItem) {
+            trayMenuItem.checked = trayEnabled;
+        }
+    }
+
+    function createTrayIcon() {
+        if (!trayEnabled || appIcon !== null) {
+            return;
+        }
+
+        const { Tray } = require('electron');
+
+        appIcon = new Tray(trayIcon);
+
+        const contextMenu = Menu.buildFromTemplate([
+            {
+                click: () => {
+                    win.show();
+                },
+                label: translate('Restore app')
+            },
+            {
+                click: () => {
+                    app.quit();
+                },
+                label: translate('Quit app')
+            }
+        ]);
+
+        appIcon.setTitle('Podzycast');
+        appIcon.setToolTip('Podzycast');
+        appIcon.setContextMenu(contextMenu);
+        appIcon.isDestroyed(false);
+
+        appIcon.on('click', () => {
+            win.isVisible() ? win.hide() : win.show();
+        });
+    }
+
+    function destroyTrayIcon() {
+        if (appIcon === null) {
+            return;
+        }
+
+        appIcon.destroy();
+        appIcon = null;
+    }
+
     // Define menu template
-    const template = [
+    const showMenu = true;
+
+    const template = showMenu ? [
         {
             label: translate('Edit'),
             submenu: [
@@ -66,14 +281,16 @@ function createWindow() {
                     label: translate('Import OPML'),
                     role: 'import',
                     click: () => {
-                        let filePath = dialog.showOpenDialogSync(win, {
+                        const filePaths = dialog.showOpenDialogSync(win, {
                             properties: ['openFile'],
                             filters: [{ name: 'OPML', extensions: ['opml'] }]
-                        })[0];
+                        });
 
-                        if (filePath === undefined) {
+                        if (filePaths === undefined || filePaths.length === 0) {
                             return;
                         }
+
+                        const filePath = filePaths[0];
 
                         win.webContents.send('trigger-menu', 'menu-opml:import', filePath); // opml.import(win)
                     }
@@ -112,11 +329,6 @@ function createWindow() {
         {
             label: translate('View'),
             submenu: [
-                {
-                    label: translate('Reload'),
-                    role: 'reload'
-                },
-                { type: 'separator' },
                 {
                     label: translate('Hide Sidebar'),
                     type: 'checkbox',
@@ -202,12 +414,6 @@ function createWindow() {
             label: translate('Go To'),
             submenu: [
                 {
-                    label: translate('Search'),
-                    accelerator: 'CommandOrControl+F',
-                    click: () => win.webContents.send('trigger-menu', 'menu-search-input')
-                },
-                { type: 'separator' },
-                {
                     label: translate('New Episodes'),
                     accelerator: 'CommandOrControl+1',
                     click: () => win.webContents.send('trigger-menu', 'menu-episodes')
@@ -226,18 +432,20 @@ function createWindow() {
                     label: translate('Statistics'),
                     accelerator: 'CommandOrControl+4',
                     click: () => win.webContents.send('trigger-menu', 'menu-statistics')
-                },
-                { type: 'separator' },
-                {
-                    label: translate('New List'),
-                    accelerator: 'CommandOrControl+N',
-                    click: () => win.webContents.send('trigger-menu', 'menu-new_list-input')
                 }
             ]
         },
         {
             label: translate('Settings'),
             submenu: [
+                {
+                    id: 'tray_enabled',
+                    label: translate('Notification Area'),
+                    accelerator: 'CommandOrControl+Alt+M',
+                    type: 'checkbox',
+                    checked: trayEnabled,
+                    click: () => win.webContents.send('trigger-menu', 'toggle-property', 'tray_enabled')
+                },
                 {
                     label: translate('Proxy Mode'),
                     accelerator: 'CommandOrControl+Alt+P',
@@ -246,24 +454,15 @@ function createWindow() {
                     click: () => win.webContents.send('trigger-menu', 'toggle-property', 'proxy_enabled')
                 },
                 {
-                    label: translate('Minimize'),
-                    accelerator: 'CommandOrControl+Alt+M',
-                    type: 'checkbox',
-                    checked: global.getPreference('minimize', false),
-                    click: () => win.webContents.send('trigger-menu', 'toggle-property', 'minimize')
-                },
-                {
                     label: translate('Track History'),
                     accelerator: 'CommandOrControl+Alt+H',
                     type: 'checkbox',
                     checked: global.getPreference('track_history', true),
                     click: () => win.webContents.send('trigger-menu', 'toggle-property', 'track_history')
-                },
-                { type: 'separator' },
-                { role: 'toggledevtools' }
+                }
             ]
         }
-    ];
+    ] : [];
 
     if (process.platform === 'darwin') {
         template.unshift({
@@ -292,6 +491,10 @@ function createWindow() {
         return translate(phrase);
     });
 
+    ipcMain.on('i18n-sync', (event, phrase) => {
+        event.returnValue = translate(phrase);
+    });
+
     ipcMain.handle('dark-mode:toggle', () => {
         return true;
     });
@@ -300,13 +503,28 @@ function createWindow() {
         return app.getLocale();
     });
 
+    ipcMain.on('tray-enabled-changed', () => {
+        trayEnabled = getPreference('tray_enabled', false);
+
+        if (trayEnabled) {
+            createTrayIcon();
+            updateTrayMenuItem();
+            return;
+        }
+
+        dialog.showMessageBoxSync(win, {
+            buttons: [translate('Close')],
+            detail: translate('A restart is required to disable the notification area and apply this change.'),
+            title: translate('Restart required'),
+            type: 'info'
+        });
+
+        app.relaunch();
+        app.quit();
+    });
+
     ipcMain.on('show-ctx-menu-playlist', (event, target) => {
         const template = [
-            {
-                label: translate('Edit'),
-                click: () => event.sender.send('ctx-playlist-command', 'ctx-cmd-edit', target)
-            },
-            { type: 'separator' },
             {
                 label: translate('Rename'),
                 click: () => event.sender.send('ctx-playlist-command', 'ctx-cmd-rename', target)
@@ -330,11 +548,6 @@ function createWindow() {
 
         const template = [
             {
-                label: translate('Add to playlist'),
-                submenu: submenuTemplate
-            },
-            { type: 'separator' },
-            {
                 label: translate('Push to New Episodes'),
                 type: 'checkbox',
                 checked: global.isAddedToInbox(feedUrl),
@@ -350,49 +563,48 @@ function createWindow() {
         menu.popup(BrowserWindow.fromWebContents(event.sender));
     });
 
+    ipcMain.on('show-ctx-menu-episode', (event, target, submenu) => {
+        const submenuTemplate = JSON.parse(submenu);
+
+        for (let index = 0; index < submenuTemplate.length; index++) {
+            const element = submenuTemplate[index];
+            element['click'] = () => event.sender.send('ctx-episode-command', 'ctx-cmd-add', target, element.label);
+        }
+
+        const template = [
+            {
+                label: translate('Add to playlist'),
+                submenu: submenuTemplate
+            }
+        ];
+
+        const menu = Menu.buildFromTemplate(template);
+        menu.popup(BrowserWindow.fromWebContents(event.sender));
+    });
+
     // Create main menu
     const menu = Menu.buildFromTemplate(template);
     Menu.setApplicationMenu(menu);
 
-    // Create tray icon
-    appIcon = new Tray(trayIcon);
-
-    // Create RightClick context menu for tray icon
-    const contextMenu = Menu.buildFromTemplate([
-        {
-            click: () => {
-                win.show();
-            },
-            label: 'Restore app'
-        },
-        {
-            click: () => {
-                win.close();
-            },
-            label: 'Close app'
+    win.webContents.on('before-input-event', (event, input) => {
+        if (input.type !== 'keyDown' || input.key !== 'Alt' || input.isAutoRepeat) {
+            return;
         }
-    ]);
 
-    // Set title for tray icon
-    appIcon.setTitle('Poddycast');
+        if (input.control || input.shift || input.meta) {
+            event.preventDefault();
+            return;
+        }
 
-    // Set toot tip for tray icon
-    appIcon.setToolTip('Poddycast');
-
-    // Create RightClick context menu
-    appIcon.setContextMenu(contextMenu);
-
-    // Always highlight the tray icon - deprecated
-    // appIcon.setHighlightMode('always')
-
-    // The tray icon is not destroyed
-    appIcon.isDestroyed(false);
-
-    // Restore (open) app after clicking on tray icon
-    // if window is already open, minimize it to system tray
-    appIcon.on('click', () => {
-        win.isVisible() ? win.hide() : win.show();
+        menuBarVisible = !menuBarVisible;
+        global.setPreference('menu_bar_visible', menuBarVisible);
+        win.setAutoHideMenuBar(!menuBarVisible);
+        win.setMenuBarVisibility(menuBarVisible);
+        event.preventDefault();
     });
+
+    // Tray icon
+    createTrayIcon();
 
     win.on('closed', function() {
         // Dereference the window object, usually you would store windows
@@ -401,22 +613,55 @@ function createWindow() {
         win = null;
     });
 
-    // Minimize window to system tray if 'Minimize' option is checked
-    if (getPreference('minimize') === true) {
-        win.on('minimize', function(event){
+    win.on('resize', saveWindowState);
+    win.on('move', saveWindowState);
+    win.on('maximize', saveWindowState);
+    win.on('unmaximize', saveWindowState);
+    win.on('minimize', saveWindowState);
+    win.on('restore', saveWindowState);
+    win.on('close', (event) => {
+        saveWindowState();
+
+        if (trayEnabled && !isQuitting) {
             event.preventDefault();
-            // win.minimize()
             win.hide();
-        });
+        }
+    });
+
+    if (windowState.isMaximized) {
+        win.maximize();
     }
 
+    registerDevToolsShortcut();
+    registerSearchShortcut();
+    registerNewListShortcut();
+
+    win.once('ready-to-show', () => {
+        if (!win) {
+            return;
+        }
+
+        if (shouldStartMinimized) {
+            win.show();
+            win.minimize();
+            return;
+        }
+
+        win.show();
+    });
+
     // Quit when all windows are closed
-    win.on('window-all-closed', () => {
+    app.on('window-all-closed', () => {
         app.quit();
     });
 
     win.on('closed', () => {
-        app.quit();
+        win = null;
+    });
+
+    app.on('before-quit', () => {
+        isQuitting = true;
+        globalShortcut.unregisterAll();
     });
 }
 
@@ -425,10 +670,7 @@ function createWindow() {
 if (!gotTheLock) {
     app.quit();
 } else {
-    // TODO: Resolve this linting warning. We should be able to delete the unused inputs without issue.
-    // eslint-disable-next-line no-unused-vars
-    app.on('second-instance', (event, commandLine, workingDirectory) => {
-        // Someone tried to run a second instance, we should focus our window.
+    app.on('second-instance', () => {
         if (win) {
             if (win.isMinimized()) win.restore();
             win.focus();

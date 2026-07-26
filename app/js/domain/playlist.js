@@ -4,11 +4,10 @@ const fs = require('fs');
 const { ipcRenderer } = require('electron');
 const global = require('../helper/helper_global');
 const navigation = require('../helper/helper_navigation');
-const entries = require('../helper/helper_entries');
+const animation = require('./animation.js');
 const dragHandler = require('./drag_handler');
 const listItem = require('../interface/list_item');
-const mainBody = require('../interface/main_body');
-const { checkBox, checkBoxOutline, infoIcon, deleteIcon } = require('../interface/icons');
+const { infoIcon, deleteIcon, addEpisodeIcon } = require('../interface/icons');
 const { loadAllPlaylists } = require('../classes/playlist');
 const CContentHelper = require('../helper/content');
 
@@ -17,7 +16,15 @@ let CPlayer = require('../helper/player');
 let player = new CPlayer();
 // const i18n = window.i18n;
 
-/** @private */
+function normalizePlaylistName(_Name) {
+    if (_Name.length <= 35) {
+        return _Name;
+    }
+
+    return _Name.slice(0, 35).trimEnd() + '...';
+}
+module.exports.normalizePlaylistName = normalizePlaylistName;
+
 function getInputEntry(_Name) {
     let InputItem = document.createElement('input');
 
@@ -38,15 +45,16 @@ function getInputEntry(_Name) {
 function createPlaylist(_Value, _KeyCode) {
     let newListInput = document.getElementById('new_list-input');
 
-    if (_KeyCode === 'Enter') {
+    if (_KeyCode === 'Enter' || _KeyCode === 'NumpadEnter') {
+        let PlaylistName = normalizePlaylistName(_Value);
         let NewPlaylist = document.createElement('li');
-        NewPlaylist.id = 'playlist-' + _Value.toLowerCase().replaceAll(' ', '-');
-        NewPlaylist.classList.add('mx-2', 'rounded-3', 'fw-light');
+        NewPlaylist.id = 'playlist-' + PlaylistName.toLowerCase().replaceAll(' ', '-');
         NewPlaylist.addEventListener('dragenter', dragHandler.handleDragEnter, false);
         NewPlaylist.addEventListener('dragover', dragHandler.handleDragOver, false);
         NewPlaylist.addEventListener('dragleave', dragHandler.handleDragLeave, false);
         NewPlaylist.addEventListener('drop', dragHandler.handleDrop, false);
-        NewPlaylist.append(getInputEntry(_Value));
+        NewPlaylist.append(getInputEntry(PlaylistName));
+        NewPlaylist.setAttribute('onclick', 'window.playlistAPI.clickItem(this);');
 
         let PlaylistList = document.getElementById('playlists').getElementsByTagName('ul')[0];
         PlaylistList.append(NewPlaylist);
@@ -54,8 +62,9 @@ function createPlaylist(_Value, _KeyCode) {
         setContextMenu(NewPlaylist);
 
         let Playlist = {
-            'playlistName': _Value,
-            'podcastList': []
+            'playlistName': PlaylistName,
+            'podcastList': [],
+            'episodeList': []
         };
 
         let JsonContent = [];
@@ -63,12 +72,13 @@ function createPlaylist(_Value, _KeyCode) {
         if (global.fileExistsAndIsNotEmpty(global.playlistFilePath)) {
             JsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
         } else {
-            fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+            fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
         }
 
         JsonContent.push(Playlist);
 
-        fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent));
+        fs.writeFileSync(global.playlistFilePath, JSON.stringify(JsonContent, null, 2));
+        global.refreshStatisticsFile();
 
         global.clearTextField(newListInput);
 
@@ -103,7 +113,6 @@ function loadPlaylists() {
     allPlaylists.forEach((playlist) => {
         let PlaylistDomElement = document.createElement('li');
         PlaylistDomElement.id = playlist.id;
-        PlaylistDomElement.classList.add('mx-2', 'rounded-3', 'fw-light');
         PlaylistDomElement.addEventListener('dragenter', dragHandler.handleDragEnter, false);
         PlaylistDomElement.addEventListener('dragover', dragHandler.handleDragOver, false);
         PlaylistDomElement.addEventListener('dragleave', dragHandler.handleDragLeave, false);
@@ -131,154 +140,57 @@ function enableRename(_Self) {
 
     showPlaylistContent(_Self);
 
+    InputField.dataset.renameOriginalValue = InputField.value;
+    InputField.dataset.renameState = 'editing';
+    InputField._renameOutsideMouseDown = (event) => {
+        if (InputField.dataset.renameState !== 'editing') {
+            return;
+        }
+
+        if (event.target === InputField) {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
+        navigation.cancelRenameInline(InputField);
+    };
+    document.addEventListener('mousedown', InputField._renameOutsideMouseDown, true);
+    InputField.onkeydown = (event) => {
+        if (event.code === 'Enter' || event.code === 'NumpadEnter' || event.code === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+        }
+
+        renamePlaylist(InputField, event.code);
+    };
+    InputField.onfocusout = () => {
+        if (InputField.dataset.renameState === 'committed' || InputField.dataset.renameState === 'cancelled') {
+            InputField.dataset.renameState = '';
+            return;
+        }
+
+        navigation.cancelRenameInline(InputField);
+    };
     InputField.disabled = false;
     InputField.focus();
-    InputField.select();
+    const nameLength = InputField.value.length;
+    InputField.setSelectionRange(nameLength, nameLength);
 }
 module.exports.enableRename = enableRename;
 
 function renamePlaylist(_Self, _KeyCode) {
-    if (_KeyCode === 'Enter') {
-        if (_Self.classList[0] === 'playlist-edit-input') {
-            navigation.renamePlaylistInEdit(_Self);
-        } else {
-            navigation.renamePlaylistInline(_Self);
-        }
+    if (_KeyCode === 'Enter' || _KeyCode === 'NumpadEnter') {
+        navigation.renamePlaylistInline(_Self);
+        return;
+    }
+
+    if (_KeyCode === 'Escape') {
+        navigation.cancelRenameInline(_Self);
     }
 }
 module.exports.renamePlaylist = renamePlaylist;
-
-/** @deprecated */
-// eslint-disable-next-line no-unused-vars
-function getPlaylist(_Name) {
-    // TODO: load podcasts associated with this playlist
-}
-
-/** @private */
-function isInPlaylist(_PlaylistName, _PodcastName) {
-    let Result = false;
-    let JsonContent = JSON.parse(fs.readFileSync(global.playlistFilePath, 'utf-8'));
-
-    for (let i = 0; i < JsonContent.length; i++) {
-        if (_PlaylistName === JsonContent[i].playlistName) {
-            for (let j = 0; j < JsonContent[i].podcastList.length; j++) {
-                if (JsonContent[i].podcastList[j] === _PodcastName) {
-                    Result = true;
-                    break;
-                }
-            }
-        }
-    }
-
-    return Result;
-}
-
-/** @private */
-function getPodcastEditItem(_Name, _Artwork, _IsSet) {
-    let Container = document.createElement('li');
-    let CheckBox = ((_IsSet) ? checkBox : checkBoxOutline);
-    let Artwork = document.createElement('img');
-    let Name = document.createElement('span');
-
-    // Artwork.src = _Artwork
-    Name.innerHTML = _Name;
-
-    Container.setAttribute('onclick', 'window.playlistAPI.connectPodcast(this)');
-    Container.classList.add('podcast-edit-entry');
-    Container.innerHTML = CheckBox;
-    Container.append(Artwork);
-    Container.append(Name);
-
-    if (_IsSet) {
-        Container.classList.add('check');
-    } else {
-        Container.classList.add('uncheck');
-    }
-
-    return Container;
-}
-
-/**
- * Action executed if you click on a podcast in the playlist edit page.
- * @param {Node} _Self
- */
-function togglePodcast(_Self) {
-    const currentCheckbox = _Self.getElementsByTagName('i')[0];
-    const checkBoxOutlineNode = new DOMParser().parseFromString(checkBoxOutline, 'text/html').body.firstChild;
-    const checkboxNode = new DOMParser().parseFromString(checkBox, 'text/html').body.firstChild;
-
-    for (let i = 0; i < _Self.classList.length; i++) {
-        switch (_Self.classList[i]) {
-            case 'check':
-                _Self.classList.remove('check');
-                _Self.classList.add('uncheck');
-                currentCheckbox.parentNode.replaceChild(checkBoxOutlineNode, currentCheckbox);
-                navigation.removeFromPlaylist(
-                    _Self.parentElement.getElementsByClassName('playlist-edit-input')[0].value,
-                    _Self.getElementsByTagName('span')[0].innerHTML
-                );
-                break;
-
-            case 'uncheck':
-                _Self.classList.remove('uncheck');
-                _Self.classList.add('check');
-                currentCheckbox.parentNode.replaceChild(checkboxNode, currentCheckbox);
-                navigation.addToPlaylist(
-                    _Self.parentElement.getElementsByClassName('playlist-edit-input')[0].value,
-                    _Self.getElementsByTagName('span')[0].innerHTML
-                );
-                break;
-
-            default: break;
-        }
-    }
-}
-module.exports.togglePodcast = togglePodcast;
-
-// ---------------------------------------------------------------------------------------------------------------------
-
-function showEditPage(_Self) {
-    let PlaylistName = _Self.getElementsByTagName('input')[0].value;
-    let List = document.getElementById('list');
-
-    navigation.setGridLayout(List, false);
-    helper.clearContent();
-    navigation.setHeaderViewAction();
-    navigation.clearMenuSelection();
-    global.clearTextField(document.getElementById('search-input'));
-    global.clearTextField(document.getElementById('new_list-input'));
-    helper.setHeader('Edit Playlist');
-
-    _Self.classList.add('selected');
-
-    let NameInput = document.createElement('input');
-    NameInput.id = 'edit-playlist-input';
-    NameInput.value = PlaylistName;
-    NameInput.classList.add('playlist-edit-input', 'rounded-3');
-    NameInput.setAttribute('onkeyup', 'window.playlistAPI.rename(this, event.code)');
-
-    let DeleteButton = document.createElement('button');
-    ipcRenderer.invoke('i18n', 'Delete').then((title) => DeleteButton.innerHTML = title);
-    DeleteButton.setAttribute('onclick', 'window.playlistAPI.deleteByName("' + PlaylistName + '")');
-    DeleteButton.classList.add('btn', 'btn-danger', 'rounded-3');
-
-    let HeaderSection = document.createElement('div');
-    HeaderSection.classList.add('edit-header');
-    HeaderSection.append(NameInput);
-    HeaderSection.append(DeleteButton);
-
-    List.append(HeaderSection);
-    List.append(entries.getStatisticsElement('statistics-header', 'Linked Podcasts', null));
-
-    let JsonContent = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
-
-    JsonContent = entries.sortByName(JsonContent);
-
-    for (let i = 0; i < JsonContent.length; i++) {
-        List.append(getPodcastEditItem(JsonContent[i].collectionName, JsonContent[i].artworkUrl30, isInPlaylist(PlaylistName, JsonContent[i].collectionName)));
-    }
-}
-module.exports.showEditPage = showEditPage;
 
 /**
  * TODO: Replace with new CPlaylist class
@@ -286,8 +198,9 @@ module.exports.showEditPage = showEditPage;
  * Show all episodes inside the playlist.
  * @param {this} _Self
  */
-function showPlaylistContent(_Self) {
+async function showPlaylistContent(_Self) {
     let PlaylistName = _Self.getElementsByTagName('input')[0].value;
+    const deleteTitle = await ipcRenderer.invoke('i18n', 'Delete');
 
     helper.clearContent();
     navigation.setHeaderViewAction();
@@ -308,8 +221,18 @@ function showPlaylistContent(_Self) {
     for (let i = 0; i < JsonContent.length; i++) {
         // if (_Self.innerHTML === JsonContent[i].playlistName)
         if (PlaylistName === JsonContent[i].playlistName) {
+            const PlaylistEpisodeUrls = new Set();
+
             if (global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
                 let NewEpisodesJsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
+                const filteredEpisodes = NewEpisodesJsonContent.filter((episode) => global.isPlayableEpisodeDuration(episode.duration));
+
+                if (filteredEpisodes.length !== NewEpisodesJsonContent.length) {
+                    NewEpisodesJsonContent = filteredEpisodes;
+                    fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(NewEpisodesJsonContent, null, 2));
+                    navigation.setItemCounts();
+                }
+
                 let List = document.getElementById('list');
 
                 navigation.setGridLayout(List, false);
@@ -326,12 +249,13 @@ function showPlaylistContent(_Self) {
                             [
                                 listItem.getImagePart(Artwork),
                                 listItem.getBoldTextPart(NewEpisodesJsonContent[a].episodeTitle),
-                                listItem.getSubTextPart((NewEpisodesJsonContent[a].duration === undefined) ? '' : NewEpisodesJsonContent[a].duration),
+                                listItem.getSubTextPart(global.normalizeEpisodeDuration(NewEpisodesJsonContent[a].duration) || global.normalizeEpisodeDuration(NewEpisodesJsonContent[a].episodeLength) || '-'),
                                 listItem.getTextPart(NewEpisodesJsonContent[a].channelName),
                                 listItem.getDescriptionPart(infoIcon, NewEpisodesJsonContent[a].EpisodeDescription),
-                                listItem.getIconButtonPart(deleteIcon)
+                                listItem.getIconButtonPart(deleteIcon),
+                                listItem.getIconButtonPart(addEpisodeIcon)
                             ],
-                            '5em 1fr 6em 1fr 5em 5em'
+                            '5em 1fr 6em 1fr 5em 5em 5em'
                         ), listItem.eLayout.row);
 
                         if (player.isPlaying(NewEpisodesJsonContent[a].episodeUrl)) {
@@ -345,12 +269,15 @@ function showPlaylistContent(_Self) {
                         ListElement.setAttribute('length', NewEpisodesJsonContent[a].episodeLength);
                         ListElement.setAttribute('artworkUrl', Artwork);
                         ListElement.setAttribute('episodeImagekUrl', NewEpisodesJsonContent[a].episodeImage);
+                        ListElement.setAttribute('published', NewEpisodesJsonContent[a].published);
+                        ListElement.setAttribute('playlist', PlaylistName);
                         ListElement.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
 
                         // NOTE: show just episodes of the playlist saved podcast
 
                         for (let j = 0; j < JsonContent[i].podcastList.length; j++) {
                             if (NewEpisodesJsonContent[a].channelName === JsonContent[i].podcastList[j]) {
+                                PlaylistEpisodeUrls.add(NewEpisodesJsonContent[a].episodeUrl);
                                 List.append(ListElement);
                                 episodeCount++;
                                 break;
@@ -360,10 +287,71 @@ function showPlaylistContent(_Self) {
                 }
             }
 
+            if (Array.isArray(JsonContent[i].episodeList)) {
+                let List = document.getElementById('list');
+
+                navigation.setGridLayout(List, false);
+
+                for (let a = 0; a < JsonContent[i].episodeList.length; a++) {
+                    const PlaylistEpisode = JsonContent[i].episodeList[a];
+
+                    if (PlaylistEpisode === null || PlaylistEpisode === undefined || PlaylistEpisode.episodeUrl === undefined) {
+                        continue;
+                    }
+
+                    if (PlaylistEpisodeUrls.has(PlaylistEpisode.episodeUrl)) {
+                        continue;
+                    }
+
+                    const ListElement = listItem.buildListItem(new listItem.cListElement(
+                        [
+                            listItem.getImagePart(PlaylistEpisode.episodeImage || PlaylistEpisode.artworkUrl || '', PlaylistEpisode.artworkUrl || ''),
+                            listItem.getBoldTextPart(PlaylistEpisode.episodeTitle),
+                            listItem.getSubTextPart(global.normalizeEpisodeDuration(PlaylistEpisode.duration) || global.normalizeEpisodeDuration(PlaylistEpisode.episodeLength) || '-'),
+                            listItem.getTextPart(PlaylistEpisode.channelName),
+                            listItem.getDescriptionPart(infoIcon, PlaylistEpisode.episodeDescription || ''),
+                            listItem.getIconButtonPart('<i class="bi bi-trash3" onclick="event.stopPropagation(); window.playlistAPI.removeEpisode(this)" style="font-size: 1.3rem" title="' + global.sanitizeString(deleteTitle) + '"></i>')
+                        ],
+                        '5em 1fr 6em 1fr 5em 5em'
+                    ), listItem.eLayout.row);
+
+                    if (player.isPlaying(PlaylistEpisode.episodeUrl)) {
+                        ListElement.classList.add('select-episode');
+                    }
+
+                    ListElement.setAttribute('channel', PlaylistEpisode.channelName);
+                    ListElement.setAttribute('title', PlaylistEpisode.episodeTitle);
+                    ListElement.setAttribute('type', PlaylistEpisode.episodeType);
+                    ListElement.setAttribute('url', PlaylistEpisode.episodeUrl);
+                    ListElement.setAttribute('length', PlaylistEpisode.episodeLength || PlaylistEpisode.duration || '');
+                    ListElement.setAttribute('artworkUrl', PlaylistEpisode.artworkUrl || PlaylistEpisode.episodeImage || '');
+                    ListElement.setAttribute('episodeImagekUrl', PlaylistEpisode.episodeImage || '');
+                    ListElement.setAttribute('description', PlaylistEpisode.episodeDescription || '');
+                    ListElement.setAttribute('playlist', PlaylistName);
+                    ListElement.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
+
+                    List.append(ListElement);
+                    episodeCount++;
+                }
+            }
+
             break;
         }
     }
 
-    mainBody.setDetailPanelSubContent(episodeCount + ' ITEMS');
 }
 module.exports.showPlaylistContent = showPlaylistContent;
+
+function removeEpisode(_Self) {
+    const EpisodeElement = _Self.parentElement.parentElement;
+    const PlaylistName = EpisodeElement.getAttribute('playlist');
+    const EpisodeUrl = EpisodeElement.getAttribute('url');
+
+    animation.playListDeleteAnimation(EpisodeElement);
+
+    setTimeout(function () {
+        navigation.removeEpisodeFromPlaylist(PlaylistName, EpisodeUrl);
+        showPlaylistContent(document.getElementById('playlist-' + PlaylistName.toLowerCase().replaceAll(' ', '-')));
+    }, 500);
+}
+module.exports.removeEpisode = removeEpisode;

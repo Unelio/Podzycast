@@ -75,24 +75,6 @@ document.getElementById('volume').addEventListener('input', () => window.audioAP
 document.getElementById('content-right-player-speed-down').addEventListener('click', () => window.audioAPI.clickSpeedDown());
 document.getElementById('content-right-player-speed-up').addEventListener('click', () => window.audioAPI.clickSpeedUp());
 
-/**
- * Bundle listern for playlist actions
- */
-document.getElementById('playlists').addEventListener('dblclick', function (event) {
-    if (event.target.tagName === 'LI') {
-        const listElement = event.target.closest('li');
-        const inputElement = listElement.querySelector('input');
-
-        window.playlistAPI.dblclickItem(listElement);
-        inputElement.addEventListener('keyup', (event) => {
-            window.playlistAPI.rename(inputElement, event.code);
-        });
-        inputElement.addEventListener('focusout', () => {
-            window.navAPI.loseFocus(inputElement);
-        });
-    }
-});
-
 window.onresize = function (event) {
     if (window.outerWidth <= 900) {
         window.navAPI.hideSidebar();

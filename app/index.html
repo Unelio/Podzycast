@@ -2,15 +2,27 @@
 <html>
 <head>
     <meta charset="utf-8">
+    <style>
+        html {
+            visibility: hidden;
+            background: #222222;
+            color-scheme: dark;
+        }
+
+        body {
+            background: #222222;
+        }
+    </style>
     <meta http-equiv="Content-Security-Policy" content="
         default-src 'self' 'unsafe-inline';
         script-src 'self' 'unsafe-inline';
-        style-src-elem 'self' https://fonts.googleapis.com/css;
-        font-src 'self' https://fonts.gstatic.com;
+        style-src-elem 'self';
+        font-src 'self';
         img-src 'self' data: http:;
         media-src 'self' data: http:;
     ">
-    <title>Poddycast</title>
+    <title>Podzycast</title>
+    <link rel="stylesheet" href="./css/fonts.css">
     <link rel="stylesheet" href="./css/main.css">
     <link rel="stylesheet" href="./css/content_left.css">
     <link rel="stylesheet" href="./css/content_right.css">
@@ -19,6 +31,23 @@
     <link rel="stylesheet" href="./css/list_item.css">
     <link rel="stylesheet" href="node_modules/bootstrap-icons/font/bootstrap-icons.css">
     <link rel="stylesheet" href="node_modules/bootstrap/dist/css/bootstrap.min.css">
+    <script>
+        (function () {
+            const theme = window.myAPI.theme();
+
+            if (theme === 'dark' || theme === 'system') {
+                const stylesheet = document.createElement('link');
+                stylesheet.setAttribute('rel', 'stylesheet');
+                stylesheet.setAttribute('href', './css/dark_layout.css');
+
+                if (theme === 'system') {
+                    stylesheet.setAttribute('media', '(prefers-color-scheme: dark)');
+                }
+
+                document.head.append(stylesheet);
+            }
+        })();
+    </script>
     <script src="node_modules/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
     <script>
         // Set the lang attribute to the html tag at the top
@@ -34,31 +63,31 @@
 
         <!-- Left pane -->
         <div id="content-left">
-            <div id="search" class="bg-light rounded-3">
+            <div id="search" class="bg-light rounded-3 mx-3">
                 <i class="bi bi-search my-auto text-secondary"></i>
                 <input id="search-input" type="text" name="search" placeholder="Find podcast">
             </div>
-            <div id="menu" class="mt-2">
+            <div id="menu" class="mt-2 px-3">
                 <ul>
-                    <li id="menu-episodes" class="mx-2 rounded-3 fw-light selected">
+                    <li id="menu-episodes" class="my-2 rounded-3 fw-light selected">
                         <i class="bi bi-music-note-list text-blue my-auto" style="font-size: 1.3rem;"></i>
                         <span class="new-episodes">New Episodes</span>
                         <div class="menu-count">0</div>
                     </li>
-                    <li id="menu-favorites" class="mx-2 rounded-3 fw-light">
+                    <li id="menu-favorites" class="my-2 rounded-3 fw-light">
                         <i class="bi bi-bookmark-heart-fill text-pink my-auto" style="font-size: 1.3rem;"></i>
                         <span class="favorites">Favorites</span>
                         <div class="menu-count">0</div>
                     </li>
-                    <li id="menu-history" class="mx-2 rounded-3 fw-light">
+                    <li id="menu-history" class="my-2 rounded-3 fw-light">
                         <i class="bi bi-clock-history text-secondary my-auto" style="font-size: 1.3rem;"></i>
                         <span class="history">History</span>
                     </li>
-                    <li id="menu-statistics" class="mx-2 rounded-3 fw-light">
+                    <li id="menu-statistics" class="my-2 rounded-3 fw-light">
                         <i class="bi bi-clipboard-data-fill text-teal my-auto" style="font-size: 1.3rem;"></i>
                         <span class="statistics">Statistics</span>
                     </li>
-                    <li id="menu-refresh" class="mx-2 px-2 rounded-3 fw-light mt-4 btn btn-outline-secondary border-secondary">
+                    <li id="menu-refresh" class="rounded-3 fw-light mt-4 btn btn-outline-secondary border-secondary">
                         <i class="bi bi-arrow-repeat" style="font-size: 1rem;"></i>
                         <span class="refresh">Refresh</span>
                     </li>
@@ -80,7 +109,7 @@
         <!-- Right pane -->
         <div id="content-right">
             <div id="content-right-header">
-                <h1 class="lead fs-3 my-auto">New Episodes</h1>
+                <h1 class="lead fs-3 my-auto new-episodes">New Episodes</h1>
                 <div id="content-right-header-actions"></div>
             </div>
             <div id="content-right-body">
@@ -101,7 +130,7 @@
                     <div id="slider-container">
                         <input type= "range" class = "slider" id = "slider" value = "0" maxlength ="100" >
                     </div>
-                    <img id="content-right-player-img" src="./img/poddycast-placeholder-dark.png" style="cursor: default;">
+                    <img id="content-right-player-img" src="./img/podzycast-placeholder-dark.png" style="cursor: default;">
                     <div id="content-right-player-title">No episode selected</div>
 
                     <div id="replay-30-sec" style="position: relative;">
@@ -114,7 +143,6 @@
                         <img style="height: 2.4rem;" src="./img/return-down-forward-outline.svg">
                     </div>
 
-                    <!-- <i id="volume-button" class="btn btn-link link-secondary bi bi-volume-up" style="font-size: 1.8rem;"></i> -->
                     <img id="volume-button" src="./img/volume-high-outline.svg" style="height: 1.8rem;">
                     <input id="volume" type="range" name="volume" min="0.001" max="1" step="0.0001">
                     <div id="volume-fill"></div>

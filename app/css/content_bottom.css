@@ -1,5 +1,4 @@
-#content-bottom
-{
+#content-bottom {
     position: fixed;
     top: auto;
     left: 0em;
@@ -10,5 +9,5 @@
     display: grid;
     grid-template-columns: 100%;
     grid-template-areas:
-        "audio-player"
+        "audio-player";
 }
