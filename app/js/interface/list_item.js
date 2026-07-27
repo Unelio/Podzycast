@@ -208,7 +208,7 @@ function renderNewEpisodeItem(_JsonData) {
                             'class': 'rounded shadow-sm',
                             'style': 'width: 55px; height: 55px',
                             'data-podcast-artwork': '${artwork}',
-                            'src': (obj) => resolveEpisodeArtworkSource(obj),
+                            'src': (obj) => normalizeArtworkValue(obj.episodeImagekUrl) || resolvePodcastArtwork(obj) || '',
                             'onerror': 'this.onerror=null; if (this.dataset.podcastArtwork) { this.src = this.dataset.podcastArtwork; }'
                         },
                         {
@@ -338,13 +338,6 @@ function renderNewEpisodeItem(_JsonData) {
     return child;
 }
 module.exports.renderNewEpisodeItem = renderNewEpisodeItem;
-
-function resolveEpisodeArtworkSource(obj) {
-    const episodeArtwork = normalizeArtworkValue(obj.episodeImagekUrl);
-    const podcastArtwork = resolvePodcastArtwork(obj);
-
-    return episodeArtwork || podcastArtwork || '';
-}
 
 function resolvePodcastArtwork(obj) {
     const cacheArtwork = normalizeArtworkValue(podcastArtworkCache.get(obj.channel));

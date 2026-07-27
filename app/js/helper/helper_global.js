@@ -302,6 +302,46 @@ function readJsonArray(filePath) {
     return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
 }
 
+function readJsonObject(filePath) {
+    if (!fileExistsAndIsNotEmpty(filePath)) {
+        return null;
+    }
+
+    try {
+        const content = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
+
+        return (content !== null && typeof content === 'object' && !Array.isArray(content)) ? content : null;
+    } catch (_Error) {
+        return null;
+    }
+}
+
+function normalizePositiveInteger(value) {
+    const normalizedValue = Number(value);
+
+    if (!Number.isFinite(normalizedValue) || normalizedValue <= 0) {
+        return 0;
+    }
+
+    return Math.floor(normalizedValue);
+}
+
+function getStoredEpisodeListeningSeconds(snapshot) {
+    if (snapshot === null || snapshot === undefined) {
+        return 0;
+    }
+
+    if (typeof snapshot === 'number') {
+        return normalizePositiveInteger(snapshot);
+    }
+
+    if (typeof snapshot === 'object') {
+        return normalizePositiveInteger(snapshot.listeningSeconds || snapshot.listenedSeconds);
+    }
+
+    return 0;
+}
+
 function getListeningSeconds(episode) {
     const listenedSeconds = Number(episode.listenedSeconds);
 
@@ -328,6 +368,8 @@ function getStatisticsBase() {
         completedEpisodesCount: 0,
         playlistsCount: 0,
         podcastListeningSeconds: {},
+        episodeListeningSnapshots: {},
+        completedEpisodeIdentities: {},
         mostListenedPodcast: {
             channelName: 'None',
             listeningSeconds: 0
@@ -341,43 +383,73 @@ function getStatisticsBase() {
 }
 
 function refreshStatisticsFile() {
+    const previousStatistics = readJsonObject(statisticsFilePath) || getStatisticsBase();
     const statisticsContent = getStatisticsBase();
     const subscriptions = readJsonArray(saveFilePath);
     const subscribedPodcastNames = new Set(subscriptions.map((podcast) => getPodcastName(podcast)));
     const podcastListeningSeconds = new Map();
+    const episodeListeningSnapshots = Object.assign({}, previousStatistics.episodeListeningSnapshots || {});
+    const completedEpisodeIdentities = new Set(Object.keys(previousStatistics.completedEpisodeIdentities || {}));
+    const previousPodcastListeningSeconds = previousStatistics.podcastListeningSeconds || {};
 
     statisticsContent.subscribedPodcastsCount = subscriptions.length;
     statisticsContent.playlistsCount = readJsonArray(playlistFilePath).length;
-    statisticsContent.completedEpisodesCount = 0;
 
     for (let i = 0; i < subscriptions.length; i++) {
-        podcastListeningSeconds.set(getPodcastName(subscriptions[i]), 0);
+        const podcastName = getPodcastName(subscriptions[i]);
+        podcastListeningSeconds.set(podcastName, normalizePositiveInteger(previousPodcastListeningSeconds[podcastName]));
     }
+
+    Object.keys(previousPodcastListeningSeconds).forEach((podcastName) => {
+        if (!podcastListeningSeconds.has(podcastName)) {
+            podcastListeningSeconds.set(podcastName, normalizePositiveInteger(previousPodcastListeningSeconds[podcastName]));
+        }
+    });
+
+    const updateEpisodeListeningTotals = (episode) => {
+        const podcastName = getPodcastName(episode);
+        const episodeIdentity = getEpisodeIdentity(episode);
+
+        if (!subscribedPodcastNames.has(podcastName) || episodeIdentity === '') {
+            return;
+        }
+
+        const listenedSeconds = getListeningSeconds(episode);
+        const storedListeningSeconds = getStoredEpisodeListeningSeconds(episodeListeningSnapshots[episodeIdentity]);
+
+        if (listenedSeconds > storedListeningSeconds) {
+            podcastListeningSeconds.set(podcastName, normalizePositiveInteger(podcastListeningSeconds.get(podcastName)) + (listenedSeconds - storedListeningSeconds));
+        } else if (!podcastListeningSeconds.has(podcastName)) {
+            podcastListeningSeconds.set(podcastName, 0);
+        }
+
+        episodeListeningSnapshots[episodeIdentity] = {
+            channelName: podcastName,
+            listeningSeconds: Math.max(storedListeningSeconds, listenedSeconds)
+        };
+
+        if (episode.archivedType !== undefined) {
+            completedEpisodeIdentities.add(episodeIdentity);
+        }
+    };
 
     const archivedEpisodes = readJsonArray(archivedFilePath);
     for (let i = 0; i < archivedEpisodes.length; i++) {
-        const podcastName = getPodcastName(archivedEpisodes[i]);
-
-        if (!subscribedPodcastNames.has(podcastName)) {
-            continue;
-        }
-
-        const listenedSeconds = getListeningSeconds(archivedEpisodes[i]);
-        podcastListeningSeconds.set(podcastName, (podcastListeningSeconds.get(podcastName) || 0) + listenedSeconds);
-        statisticsContent.completedEpisodesCount++;
+        updateEpisodeListeningTotals(archivedEpisodes[i]);
     }
 
     const newEpisodes = readJsonArray(newEpisodesSaveFilePath);
     for (let i = 0; i < newEpisodes.length; i++) {
-        const podcastName = getPodcastName(newEpisodes[i]);
-
-        if (!subscribedPodcastNames.has(podcastName)) {
-            continue;
-        }
-
-        const listenedSeconds = getListeningSeconds(newEpisodes[i]);
-        podcastListeningSeconds.set(podcastName, (podcastListeningSeconds.get(podcastName) || 0) + listenedSeconds);
+        updateEpisodeListeningTotals(newEpisodes[i]);
     }
+
+    statisticsContent.completedEpisodeIdentities = Object.fromEntries(Array.from(completedEpisodeIdentities).map((identity) => [identity, true]));
+    statisticsContent.completedEpisodesCount = completedEpisodeIdentities.size;
+    statisticsContent.podcastListeningSeconds = {};
+
+    podcastListeningSeconds.forEach((listeningSeconds, channelName) => {
+        statisticsContent.podcastListeningSeconds[channelName] = normalizePositiveInteger(listeningSeconds);
+    });
 
     let mostListenedPodcast = {
         channelName: 'None',
@@ -388,8 +460,10 @@ function refreshStatisticsFile() {
         listeningSeconds: 0
     };
 
-    podcastListeningSeconds.forEach((listeningSeconds, channelName) => {
-        statisticsContent.podcastListeningSeconds[channelName] = listeningSeconds;
+    subscriptions.forEach((subscription) => {
+        const channelName = getPodcastName(subscription);
+        const listeningSeconds = normalizePositiveInteger(statisticsContent.podcastListeningSeconds[channelName]);
+
         statisticsContent.totalListeningSeconds += listeningSeconds;
 
         if (listeningSeconds > 0) {

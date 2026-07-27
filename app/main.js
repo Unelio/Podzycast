@@ -241,13 +241,19 @@ function createWindow() {
                 click: () => {
                     win.show();
                 },
-                label: translate('Restore app')
+                label: translate('Open Pozycast')
+            },
+            {
+                click: () => {
+                    win.webContents.send('trigger-menu', 'menu-refresh');
+                },
+                label: translate('Refresh episode list')
             },
             {
                 click: () => {
                     app.quit();
                 },
-                label: translate('Quit app')
+                label: translate('Quit Pozycast')
             }
         ]);
 

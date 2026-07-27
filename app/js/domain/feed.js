@@ -41,14 +41,13 @@ function readFeeds() {
         const pendingEpisodes = [];
         const recentEpisodeUpdates = new Map();
         const durationUpdates = new Map();
-        let feedUrl = '';
         let feedTasks = [];
         for (let i = 0; i < JsonContent.length; i++) {
             // Do not query episodes if user does not want them in their inbox
             if (!JsonContent[i].addToInbox) {
                 continue;
             }
-            feedUrl = JsonContent[i].feedUrl;
+            const feedUrl = JsonContent[i].feedUrl;
 
             feedTasks.push(() => request
                 .requestPodcastFeed(feedUrl, false)
