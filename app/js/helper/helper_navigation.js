@@ -275,7 +275,7 @@ function addEpisodeToPlaylist(_PlaylistName, _Episode) {
         const alreadyAdded = JsonContent[i].episodeList.some((episode) => episode.episodeUrl === Episode.episodeUrl);
 
         if (!alreadyAdded) {
-            JsonContent[i].episodeList.push(Episode);
+            JsonContent[i].episodeList.unshift(Episode);
         }
 
         break;

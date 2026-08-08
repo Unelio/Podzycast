@@ -14,8 +14,7 @@ class CPlaylist {
     }
 
     addItem(item) {
-        this.items.push(item);
-        this.items.append(item);
+        this.items.unshift(item);
     }
 
     removeItem(item) {
