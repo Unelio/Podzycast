@@ -142,10 +142,41 @@ function archiveCurrentEpisode(Source) {
     }
 
     const Player = document.getElementById('player');
-    const PlaybackPosition = Number(Player.currentTime) || 0;
+    const PlaybackPosition = getStoredListeningSecondsForSource(Source);
     const Progress = getPlayerProgress(Player);
 
     entries.archiveEpisodeFromElement(EpisodeElement, PlaybackPosition, Progress);
+}
+
+function getStoredListeningSecondsForSource(Source) {
+    if (!global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
+        return 0;
+    }
+
+    const JsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
+    const normalizedSource = global.normalizeEpisodeUrl(Source);
+
+    for (let i = 0; i < JsonContent.length; i++) {
+        if (global.normalizeEpisodeUrl(JsonContent[i].episodeUrl) !== normalizedSource) {
+            continue;
+        }
+
+        const listenedSeconds = Number(JsonContent[i].listenedSeconds);
+
+        if (Number.isFinite(listenedSeconds) && listenedSeconds > 0) {
+            return listenedSeconds;
+        }
+
+        const playbackPosition = Number(JsonContent[i].playbackPosition);
+
+        if (Number.isFinite(playbackPosition) && playbackPosition > 0) {
+            return playbackPosition;
+        }
+
+        break;
+    }
+
+    return 0;
 }
 
 function getEpisodeElementBySource(Source) {
