@@ -42,18 +42,22 @@ function startBackgroundFeedRefresh() {
 
 window.addEventListener('DOMContentLoaded', () => {
     setTimeout(() => {
-        global.init();
-        audioPlayer.init();
-        playlist.loadPlaylists();
-        nav.showNewEpisodes();
-        navigation.setItemCounts();
-        Promise.resolve(nav.initLocalization())
+        Promise.resolve()
+            .then(() => {
+                global.init();
+                audioPlayer.init();
+                playlist.loadPlaylists();
+                navigation.setItemCounts();
+                return Promise.all([nav.showNewEpisodes(), nav.initLocalization()]);
+            })
+            .then(() => {
+                startBackgroundFeedRefresh();
+            })
             .catch((error) => {
                 console.error(error);
             })
             .finally(() => {
                 document.documentElement.style.visibility = 'visible';
-                startBackgroundFeedRefresh();
             });
     }, 0);
 });

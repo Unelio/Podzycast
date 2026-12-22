@@ -312,25 +312,18 @@ function parseXmlToJson(xml, maxItems) {
 }
 
 function updateFeedStatus(feedUrl, status) {
-    // Check if JSON with feeds exists
-    if (fs.readFileSync(global.saveFilePath, 'utf-8') !== '') {
-        const JsonContentOld = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
-        let JsonContentNew = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
+    const content = fs.readFileSync(global.saveFilePath, 'utf-8');
 
-        for (let i = 0; i < JsonContentNew.length; i++) {
-            // Find feed item that's returning error
-            if (feedUrl === JsonContentNew[i].feedUrl) {
-                // Update feedUrlStatus prop
-                JsonContentNew[i].feedUrlStatus = status;
-                // don't continue loop (assumes no duplicate urls)
-                break;
-            }
-        }
+    if (content === '') {
+        return;
+    }
 
-        // Update JSON with feeds if there are changes
-        if (JsonContentOld !== JsonContentNew) {
-            fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew, null, 2));
-        }
+    const podcasts = JSON.parse(content);
+    const podcast = podcasts.find((entry) => entry.feedUrl === feedUrl);
+
+    if (podcast && podcast.feedUrlStatus !== status) {
+        podcast.feedUrlStatus = status;
+        fs.writeFileSync(global.saveFilePath, JSON.stringify(podcasts, null, 2));
     }
 }
 

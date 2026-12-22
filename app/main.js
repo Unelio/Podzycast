@@ -1,23 +1,21 @@
 'use strict';
 
-const { app, BrowserWindow, globalShortcut, ipcMain, Menu, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, Menu, dialog } = require('electron');
 const path = require('path');
 const url = require('url');
 const fs = require('fs');
 
-const { getPreference, isDarwin, isLinux, isWindows, preferencesFilePath, saveDirPath } = require('./js/helper/helper_global');
+const { getPreference, preferencesFilePath, saveDirPath } = require('./js/helper/helper_global');
 const global = require('./js/helper/helper_global');
 
 app.setName('Podzycast');
 
-// Create variables for appIcon, trayIcon, windowIcon, win
-// to prevent their removal by garbage collection
 let trayEnabled = getPreference('tray_enabled', false);
 let menuBarVisible = getPreference('menu_bar_visible', false);
 
 let appIcon = null;
-let trayIcon = null;
-let windowIcon = null;
+const trayIcon = path.join(__dirname, 'img/podzycast-app_icon_white.png');
+const windowIcon = path.join(__dirname, 'img/podzycast-app_icon.png');
 let win;
 let lastNormalWindowBounds = null;
 let isQuitting = false;
@@ -105,57 +103,9 @@ function saveWindowState() {
     });
 }
 
-function registerDevToolsShortcut() {
-    globalShortcut.unregister('CommandOrControl+Shift+I');
-
-    globalShortcut.register('CommandOrControl+Shift+I', () => {
-        if (!win) {
-            return;
-        }
-
-        win.webContents.toggleDevTools();
-    });
-}
-
-function registerSearchShortcut() {
-    globalShortcut.unregister('CommandOrControl+F');
-
-    globalShortcut.register('CommandOrControl+F', () => {
-        if (!win || win.isDestroyed()) {
-            return;
-        }
-
-        win.webContents.send('trigger-menu', 'menu-search-input');
-    });
-}
-
-function registerNewListShortcut() {
-    globalShortcut.unregister('CommandOrControl+N');
-
-    globalShortcut.register('CommandOrControl+N', () => {
-        if (!win || win.isDestroyed()) {
-            return;
-        }
-
-        win.webContents.send('trigger-menu', 'menu-new_list-input');
-    });
-}
-
 // Request lock to allow only one instance
 // of the app running at the time.
 const gotTheLock = app.requestSingleInstanceLock();
-
-// Load proper icon for specific platform
-if (isDarwin) {
-    trayIcon = path.join(__dirname, './img/podzycast-app_icon-16x16.png');
-    windowIcon = trayIcon;
-} else if (isLinux) {
-    trayIcon = path.join(__dirname, './img/podzycast-app_icon_white.png');
-    windowIcon = path.join(__dirname, './img/podzycast-app_icon.png');
-} else if (isWindows) {
-    trayIcon = path.join(__dirname, './img/podzycast-app_icon_white.ico');
-    windowIcon = trayIcon;
-}
 
 function createWindow() {
     const windowState = readStoredWindowState();
@@ -260,26 +210,14 @@ function createWindow() {
         appIcon.setTitle('Podzycast');
         appIcon.setToolTip('Podzycast');
         appIcon.setContextMenu(contextMenu);
-        appIcon.isDestroyed(false);
 
         appIcon.on('click', () => {
             win.isVisible() ? win.hide() : win.show();
         });
     }
 
-    function destroyTrayIcon() {
-        if (appIcon === null) {
-            return;
-        }
-
-        appIcon.destroy();
-        appIcon = null;
-    }
-
     // Define menu template
-    const showMenu = true;
-
-    const template = showMenu ? [
+    const template = [
         {
             label: translate('Edit'),
             submenu: [
@@ -339,7 +277,7 @@ function createWindow() {
                     label: translate('Hide Sidebar'),
                     type: 'checkbox',
                     checked: global.getPreference('hide_sidebar', false),
-                    accelerator: 'CommandOrControl+S',
+                    accelerator: 'Ctrl+S',
                     click: () => win.webContents.send('trigger-menu', 'menu-sidebar:toggle', 'hide_sidebar')
                 },
                 { type: 'separator' },
@@ -367,14 +305,14 @@ function createWindow() {
                         },
                         {
                             label: translate('Light Mode'),
-                            accelerator: 'CommandOrControl+Alt+L',
+                            accelerator: 'Ctrl+Alt+L',
                             type: 'radio',
                             checked: global.getPreference('lightmode', false),
                             click: () => win.webContents.send('trigger-menu', 'menu-color:light')
                         },
                         {
                             label: translate('Dark Mode'),
-                            accelerator: 'CommandOrControl+Alt+D',
+                            accelerator: 'Ctrl+Alt+D',
                             type: 'radio',
                             checked: global.getPreference('darkmode', false),
                             click: () => win.webContents.send('trigger-menu', 'menu-color:dark')
@@ -421,22 +359,22 @@ function createWindow() {
             submenu: [
                 {
                     label: translate('New Episodes'),
-                    accelerator: 'CommandOrControl+1',
+                    accelerator: 'Ctrl+1',
                     click: () => win.webContents.send('trigger-menu', 'menu-episodes')
                 },
                 {
                     label: translate('Favorites'),
-                    accelerator: 'CommandOrControl+2',
+                    accelerator: 'Ctrl+2',
                     click: () => win.webContents.send('trigger-menu', 'menu-favorites')
                 },
                 {
                     label: translate('History'),
-                    accelerator: 'CommandOrControl+3',
+                    accelerator: 'Ctrl+3',
                     click: () => win.webContents.send('trigger-menu', 'menu-history')
                 },
                 {
                     label: translate('Statistics'),
-                    accelerator: 'CommandOrControl+4',
+                    accelerator: 'Ctrl+4',
                     click: () => win.webContents.send('trigger-menu', 'menu-statistics')
                 }
             ]
@@ -447,46 +385,28 @@ function createWindow() {
                 {
                     id: 'tray_enabled',
                     label: translate('Notification Area'),
-                    accelerator: 'CommandOrControl+Alt+M',
+                    accelerator: 'Ctrl+Alt+M',
                     type: 'checkbox',
                     checked: trayEnabled,
                     click: () => win.webContents.send('trigger-menu', 'toggle-property', 'tray_enabled')
                 },
                 {
                     label: translate('Proxy Mode'),
-                    accelerator: 'CommandOrControl+Alt+P',
+                    accelerator: 'Ctrl+Alt+P',
                     type: 'checkbox',
                     checked: global.getPreference('proxy_enabled', false),
                     click: () => win.webContents.send('trigger-menu', 'toggle-property', 'proxy_enabled')
                 },
                 {
                     label: translate('Track History'),
-                    accelerator: 'CommandOrControl+Alt+H',
+                    accelerator: 'Ctrl+Alt+H',
                     type: 'checkbox',
                     checked: global.getPreference('track_history', true),
                     click: () => win.webContents.send('trigger-menu', 'toggle-property', 'track_history')
                 }
             ]
         }
-    ] : [];
-
-    if (process.platform === 'darwin') {
-        template.unshift({
-            label: app.getName(),
-            submenu: [
-                { role: 'about' },
-                { type: 'separator' },
-                { role: 'services', submenu: [] },
-                { type: 'separator' },
-                { role: 'hide' },
-                { role: 'hideothers' },
-                { role: 'unhide' },
-                { type: 'separator' },
-                { role: 'quit' }
-            ]
-        });
-    }
-
+    ];
 
     // Register some IPC handler
     ipcMain.handle('sys-language', () => {
@@ -593,6 +513,22 @@ function createWindow() {
     Menu.setApplicationMenu(menu);
 
     win.webContents.on('before-input-event', (event, input) => {
+        if (input.type === 'keyDown' && input.control && !input.meta && !input.alt) {
+            const key = input.key.toLowerCase();
+
+            if (key === 'i' && input.shift) {
+                win.webContents.toggleDevTools();
+                event.preventDefault();
+                return;
+            }
+
+            if (!input.shift && (key === 'f' || key === 'n')) {
+                win.webContents.send('trigger-menu', key === 'f' ? 'menu-search-input' : 'menu-new_list-input');
+                event.preventDefault();
+                return;
+            }
+        }
+
         if (input.type !== 'keyDown' || input.key !== 'Alt' || input.isAutoRepeat) {
             return;
         }
@@ -612,13 +548,6 @@ function createWindow() {
     // Tray icon
     createTrayIcon();
 
-    win.on('closed', function() {
-        // Dereference the window object, usually you would store windows
-        // in an array if your app supports multi windows, this is the time
-        // when you should delete the corresponding element.
-        win = null;
-    });
-
     win.on('resize', saveWindowState);
     win.on('move', saveWindowState);
     win.on('maximize', saveWindowState);
@@ -637,10 +566,6 @@ function createWindow() {
     if (windowState.isMaximized) {
         win.maximize();
     }
-
-    registerDevToolsShortcut();
-    registerSearchShortcut();
-    registerNewListShortcut();
 
     win.once('ready-to-show', () => {
         if (!win) {
@@ -667,7 +592,6 @@ function createWindow() {
 
     app.on('before-quit', () => {
         isQuitting = true;
-        globalShortcut.unregisterAll();
     });
 }
 

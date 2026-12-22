@@ -9,7 +9,7 @@ const sidebar = require('../domain/sidebar');
 // GLOBAL
 // ---------------------------------------------------------------------------------------------------------------------
 
-const saveDirPath = os.homedir() + (process.platform === 'linux' ? '/.podzycast' : '/podzycast-data');
+const saveDirPath = os.homedir() + '/.podzycast';
 const saveFilePath = saveDirPath + '/podzycast-favorite_podcasts.json';
 const newEpisodesSaveFilePath = saveDirPath + '/podzycast-new_episodes.json';
 const archivedFilePath = saveDirPath + '/podzycast-archived_episodes.json';
@@ -29,38 +29,16 @@ module.exports.settingsFilePath = settingsFilePath;
 module.exports.preferencesFilePath = preferencesFilePath;
 module.exports.recentEpisodePath = recentEpisodePath;
 
-module.exports.isWindows = process.platform === 'win32';
-module.exports.isDarwin = process.platform === 'darwin';
-module.exports.isLinux = process.platform === 'linux';
-
 function init() {
     if (!fs.existsSync(saveDirPath)) {
         fs.mkdirSync(saveDirPath);
     }
 
-    if (!fs.existsSync(saveFilePath)) {
-        fs.openSync(saveFilePath, 'w');
-    }
-
-    if (!fs.existsSync(recentEpisodePath)) {
-        fs.openSync(recentEpisodePath, 'w');
-    }
-
-    if (!fs.existsSync(newEpisodesSaveFilePath)) {
-        fs.openSync(newEpisodesSaveFilePath, 'w');
-    }
-
-    if (!fs.existsSync(archivedFilePath)) {
-        fs.openSync(archivedFilePath, 'w');
-    }
-
-    if (!fs.existsSync(statisticsFilePath)) {
-        fs.openSync(statisticsFilePath, 'w');
-    }
-
-    if (!fs.existsSync(playlistFilePath)) {
-        fs.openSync(playlistFilePath, 'w');
-    }
+    [saveFilePath, recentEpisodePath, newEpisodesSaveFilePath, archivedFilePath, statisticsFilePath, playlistFilePath].forEach((filePath) => {
+        if (!fs.existsSync(filePath)) {
+            fs.closeSync(fs.openSync(filePath, 'a'));
+        }
+    });
 
     pruneNewEpisodesFile();
 
@@ -72,30 +50,35 @@ function init() {
         upgradeSettingsFile();
     }
 
-    if (!fs.existsSync(preferencesFilePath)) {
-        fs.openSync(preferencesFilePath, 'w');
+    const preferencesText = fs.existsSync(preferencesFilePath) ? fs.readFileSync(preferencesFilePath, 'utf-8') : '';
+    const preferencesContent = preferencesText === '' ? {} : JSON.parse(preferencesText);
+    const defaults = { playspeed: 1.0, volume: 0.75, 'tray_enabled': false, 'menu_bar_visible': false };
+    let preferencesChanged = preferencesText === '';
 
-        setPreference('darkmode', true);
-        setPreference('proxymode', false);
-        setPreference('playspeed', 1.0);
-        setPreference('volume', 0.75);
-        setPreference('tray_enabled', false);
-        setPreference('menu_bar_visible', false);
-    } else if (fileExistsAndIsNotEmpty(preferencesFilePath)) {
-        const preferencesContent = JSON.parse(fs.readFileSync(preferencesFilePath, 'utf-8'));
-
-        if (Object.prototype.hasOwnProperty.call(preferencesContent, 'minimize')) {
-            delete preferencesContent.minimize;
-            fs.writeFileSync(preferencesFilePath, JSON.stringify(preferencesContent, null, 4));
+    Object.keys(defaults).forEach((key) => {
+        if (preferencesContent[key] === undefined) {
+            preferencesContent[key] = defaults[key];
+            preferencesChanged = true;
         }
+    });
+
+    const playSpeed = Number(preferencesContent.playspeed);
+
+    if (!Number.isFinite(playSpeed) || playSpeed <= 0) {
+        preferencesContent.playspeed = defaults.playspeed;
+        preferencesChanged = true;
+    } else if (preferencesContent.playspeed !== playSpeed) {
+        preferencesContent.playspeed = playSpeed;
+        preferencesChanged = true;
     }
 
-    if (getPreference('tray_enabled') === undefined) {
-        setPreference('tray_enabled', false);
+    if (Object.prototype.hasOwnProperty.call(preferencesContent, 'minimize')) {
+        delete preferencesContent.minimize;
+        preferencesChanged = true;
     }
 
-    if (getPreference('menu_bar_visible') === undefined) {
-        setPreference('menu_bar_visible', false);
+    if (preferencesChanged) {
+        fs.writeFileSync(preferencesFilePath, JSON.stringify(preferencesContent, null, 4));
     }
 
     darkMode.initDarkMode();
@@ -302,20 +285,6 @@ function readJsonArray(filePath) {
     return JSON.parse(fs.readFileSync(filePath, 'utf-8'));
 }
 
-function readJsonObject(filePath) {
-    if (!fileExistsAndIsNotEmpty(filePath)) {
-        return null;
-    }
-
-    try {
-        const content = JSON.parse(fs.readFileSync(filePath, 'utf-8'));
-
-        return (content !== null && typeof content === 'object' && !Array.isArray(content)) ? content : null;
-    } catch (_Error) {
-        return null;
-    }
-}
-
 function normalizePositiveInteger(value) {
     const normalizedValue = Number(value);
 
@@ -324,22 +293,6 @@ function normalizePositiveInteger(value) {
     }
 
     return Math.floor(normalizedValue);
-}
-
-function getStoredEpisodeListeningSeconds(snapshot) {
-    if (snapshot === null || snapshot === undefined) {
-        return 0;
-    }
-
-    if (typeof snapshot === 'number') {
-        return normalizePositiveInteger(snapshot);
-    }
-
-    if (typeof snapshot === 'object') {
-        return normalizePositiveInteger(snapshot.listeningSeconds || snapshot.listenedSeconds);
-    }
-
-    return 0;
 }
 
 function getListeningSeconds(episode) {
@@ -387,7 +340,6 @@ function refreshStatisticsFile() {
     const subscriptions = readJsonArray(saveFilePath);
     const subscribedPodcastNames = new Set(subscriptions.map((podcast) => getPodcastName(podcast)));
     const podcastListeningSeconds = new Map();
-    const episodeListeningSnapshots = {};
     const completedEpisodeIdentities = new Set();
     const episodeListeningByIdentity = new Map();
 
@@ -919,13 +871,8 @@ module.exports.setIsAddedToInbox = setIsAddedToInbox;
 
 function setPreference(key, value) {
     if (fs.existsSync(preferencesFilePath)) {
-        let JsonContent = {};
-
-        if (fs.readFileSync(preferencesFilePath, 'utf-8') === '') {
-            JsonContent = {};
-        } else {
-            JsonContent = JSON.parse(fs.readFileSync(preferencesFilePath, 'utf-8'));
-        }
+        const content = fs.readFileSync(preferencesFilePath, 'utf-8');
+        let JsonContent = content === '' ? {} : JSON.parse(content);
 
         JsonContent[key] = value;
 
@@ -942,14 +889,15 @@ module.exports.setPreference = setPreference;
  * Otherwise returns undefined.
  */
 function getPreference(key, defaultReturnValue) {
-    if (fileExistsAndIsNotEmpty(preferencesFilePath)) {
-        let JsonContent = JSON.parse(fs.readFileSync(preferencesFilePath, 'utf-8'));
+    if (fs.existsSync(preferencesFilePath)) {
+        const content = fs.readFileSync(preferencesFilePath, 'utf-8');
 
-        if (JsonContent[key] === undefined && defaultReturnValue !== undefined) {
-            return defaultReturnValue;
-        } else {
-            return JsonContent[key];
+        if (content !== '') {
+            const JsonContent = JSON.parse(content);
+            return JsonContent[key] === undefined ? defaultReturnValue : JsonContent[key];
         }
     }
+
+    return defaultReturnValue;
 }
 module.exports.getPreference = getPreference;

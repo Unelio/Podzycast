@@ -360,34 +360,34 @@ async function saveLatestEpisodeJson(content, pendingEpisodes, recentEpisodeUpda
 
     for (let i = 0; i < content.items.length; i++) {
         const item = content.items[i];
+
+        if (storedRecentDate !== null && getPublishedTimestamp(item.published) <= getPublishedTimestamp(storedRecentDate)) {
+            continue;
+        }
+
         const resolvedDuration = await resolveEpisodeDuration(item);
 
         if (!global.isPlayableEpisodeDuration(resolvedDuration)) {
             continue;
         }
 
-        if (
-            storedRecentDate === null ||
-            getPublishedTimestamp(item.published) > getPublishedTimestamp(storedRecentDate)
-        ) {
-            if (item.url) {
-                durationUpdates.set(item.url, resolvedDuration);
-            }
-
-            const episode = new Episode(
-                content.title,
-                item.title,
-                item.description,
-                resolvedDuration,
-                item.type,
-                item.link,
-                item.itunes_image,
-                resolvedDuration
-            );
-            const episodeJson = episode.toJSON();
-            episodeJson.published = item.published;
-            pendingEpisodes.push(episodeJson);
+        if (item.url) {
+            durationUpdates.set(item.url, resolvedDuration);
         }
+
+        const episode = new Episode(
+            content.title,
+            item.title,
+            item.description,
+            resolvedDuration,
+            item.type,
+            item.link,
+            item.itunes_image,
+            resolvedDuration
+        );
+        const episodeJson = episode.toJSON();
+        episodeJson.published = item.published;
+        pendingEpisodes.push(episodeJson);
     }
 
     recentEpisodeUpdates.set(content.link, latestDate);

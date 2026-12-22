@@ -19,17 +19,19 @@ let missingPublishedHydrationPromise = null;
 
 
 function initLocalization() {
-    return Promise.all([
-        ipcRenderer.invoke('i18n', 'New Episodes').then((title) => translateByClass('new-episodes', title)),
-        ipcRenderer.invoke('i18n', 'Favorites').then((title) => translateByClass('favorites', title)),
-        ipcRenderer.invoke('i18n', 'History').then((title) => translateByClass('history', title)),
-        ipcRenderer.invoke('i18n', 'Playlists').then((title) => translateByClass('playlists', title)),
-        ipcRenderer.invoke('i18n', 'Refresh').then((title) => translateByClass('refresh', title)),
-        ipcRenderer.invoke('i18n', 'Statistics').then((title) => translateByClass('statistics', title)),
-        ipcRenderer.invoke('i18n', 'Search').then((title) => document.getElementsByName('search')[0].placeholder = title),
-        ipcRenderer.invoke('i18n', 'New List').then((title) => document.getElementsByName('new_list')[0].placeholder = title),
-        ipcRenderer.invoke('i18n', 'No episode selected').then((title) => document.getElementById('content-right-player-title').innerText = title)
-    ]);
+    return ipcRenderer.invoke('sys-language').then((translations) => {
+        const translate = (phrase) => translations[phrase] === undefined ? phrase : translations[phrase];
+
+        translateByClass('new-episodes', translate('New Episodes'));
+        translateByClass('favorites', translate('Favorites'));
+        translateByClass('history', translate('History'));
+        translateByClass('playlists', translate('Playlists'));
+        translateByClass('refresh', translate('Refresh'));
+        translateByClass('statistics', translate('Statistics'));
+        document.getElementsByName('search')[0].placeholder = translate('Search');
+        document.getElementsByName('new_list')[0].placeholder = translate('New List');
+        document.getElementById('content-right-player-title').innerText = translate('No episode selected');
+    });
 }
 module.exports.initLocalization = initLocalization;
 

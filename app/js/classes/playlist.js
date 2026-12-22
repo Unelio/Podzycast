@@ -34,12 +34,13 @@ function getLatestEpisodePlaylist() {
 }
 
 /**
- * Helper to load all the playlist data and return as model.
+ * Helper to load playlists, optionally including their episodes.
+ * @param {boolean} includeEpisodes
  * @returns {Array<CPlaylist>}
  */
-function loadAllPlaylists() {
+function loadAllPlaylists(includeEpisodes = true) {
     if (!global.fileExistsAndIsNotEmpty(global.playlistFilePath)) {
-        return allPlaylists;
+        return [];
     }
 
     let allPlaylists = [];
@@ -49,7 +50,7 @@ function loadAllPlaylists() {
         allPlaylists.push(new CPlaylist(
             'playlist-' + JsonContent[i].playlistName.toLowerCase().replaceAll(' ', '-'),
             JsonContent[i].playlistName,
-            getEpisodesInPlayist(JsonContent[i].playlistName)
+            includeEpisodes ? getEpisodesInPlayist(JsonContent[i].playlistName) : []
         ));
     }
     return allPlaylists;

@@ -107,7 +107,7 @@ module.exports.onPlaylistButtonClicked = onPlaylistButtonClicked;
  * Item loading and DOM element builder.
  */
 function loadPlaylists() {
-    let allPlaylists = loadAllPlaylists();
+    let allPlaylists = loadAllPlaylists(false);
     let ListOfPlaylists = document.getElementById('playlists').getElementsByTagName('ul')[0];
 
     allPlaylists.forEach((playlist) => {
