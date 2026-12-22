@@ -16,6 +16,7 @@ let player = new CPlayer();
 let playerVolume = 0.75;
 let volumeOff = false;
 let slider = undefined;
+let progressAnimationFrame = null;
 let playbackStatisticsState = {
     source: null,
     lastSyncAt: 0
@@ -29,6 +30,13 @@ const DONE_PLAYBACK_THRESHOLD = 75;
 
 function init() {
     slider = new Slider(this);
+    const Player = document.getElementById('player');
+
+    Player.addEventListener('play', startProgressAnimation);
+    Player.addEventListener('pause', stopProgressAnimation);
+    Player.addEventListener('ended', stopProgressAnimation);
+    Player.addEventListener('seeked', renderProgress);
+    Player.addEventListener('durationchange', renderProgress);
 }
 module.exports.init = init;
 
@@ -395,30 +403,55 @@ function speedDown() {
 }
 module.exports.speedDown = speedDown;
 
+function renderProgress() {
+    const Player = document.getElementById('player');
+    const Value = Number.isFinite(Player.duration) && Player.duration > 0
+        ? (100 * Player.currentTime) / Player.duration
+        : 0;
+
+    slider.setValue(Value);
+}
+
+function animateProgress() {
+    progressAnimationFrame = null;
+    const Player = document.getElementById('player');
+
+    renderProgress();
+
+    if (!Player.paused && !Player.ended) {
+        progressAnimationFrame = window.requestAnimationFrame(animateProgress);
+    }
+}
+
+function startProgressAnimation() {
+    if (progressAnimationFrame === null) {
+        animateProgress();
+    }
+}
+
+function stopProgressAnimation() {
+    if (progressAnimationFrame !== null) {
+        window.cancelAnimationFrame(progressAnimationFrame);
+        progressAnimationFrame = null;
+    }
+
+    renderProgress();
+}
+
 function updateProgress() {
     let Player = document.getElementById('player');
     let PlayerSource = Player.getElementsByTagName('source')[0];
 
     const Progress = getPlayerProgress(Player);
-    savePlaybackPosition(PlayerSource.getAttribute('src'), Player.currentTime, Progress);
+    savePlaybackPosition(PlayerSource.getAttribute('src'), Player.currentTime, Progress, Player.ended);
+
+    renderProgress();
 
     if (Player.ended) {
         finalizeEpisode(PlayerSource.getAttribute('src'));
         nextEpisode(true);
+        return;
     }
-
-    // NOTE: Update progress bar
-
-    let Value = 0;
-
-    if (Player.currentTime > 0) {
-        Value = Math.floor((100 * Player.currentTime) / Player.duration);
-    }
-
-    slider.setValue(Value);
-    // let Progress = document.getElementById('content-right-player-progress-bar-progress')
-
-    // Progress.style.width = Value + '%'
 
     // NOTE: Update player time in extended layout
 
@@ -427,10 +460,6 @@ function updateProgress() {
     setPlaybackTime(Player.currentTime, 'content-right-player-time');
     setPlaybackTime(Player.duration, 'content-right-player-duration');
 
-    // Update progress bar in taskbar
-    // TODO: Needs new solution cause of IPC
-    // const mainAppWindow = BrowserWindow.getAllWindows()[0];
-    // mainAppWindow.setProgressBar(Value / 100);
 }
 
 /**
@@ -497,13 +526,18 @@ function setPlaybackTime(_Time, _ElementName) {
     }
 }
 function savePlaybackPosition(_Source, _CurrentTime, _Progress, _Force = false) {
+    const now = Date.now();
+    const playbackState = getPlaybackStatisticsState(_Source, now);
+
+    if (!_Force && now - playbackState.lastSyncAt < 2000) {
+        return;
+    }
+
     if (!global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
         return;
     }
 
-    const now = Date.now();
     const JsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
-    const playbackState = getPlaybackStatisticsState(_Source, now);
     let hasChanges = false;
 
     JsonContent.find((item) => {
@@ -532,6 +566,8 @@ function savePlaybackPosition(_Source, _CurrentTime, _Progress, _Force = false) 
     if (hasChanges) {
         fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(JsonContent, null, 2));
         global.refreshStatisticsFile();
+    } else {
+        playbackState.lastSyncAt = now;
     }
 }
 
