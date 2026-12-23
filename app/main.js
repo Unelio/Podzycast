@@ -328,6 +328,7 @@ function createWindow() {
                 {
                     label: translate('Play/Pause'),
                     accelerator: 'Space',
+                    registerAccelerator: false,
                     click: () => win.webContents.send('trigger-menu', 'menu-play-pause')
                 },
                 { type: 'separator' },

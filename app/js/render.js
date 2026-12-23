@@ -30,6 +30,22 @@ window.electronAPI.onTriggerMenu((_event, value, ...params) => {
 });
 
 /**
+ * Handle Space in the page so editable fields receive it instead of the menu.
+ */
+document.addEventListener('keydown', (event) => {
+    const target = event.target;
+
+    if (event.code !== 'Space' || event.defaultPrevented || event.repeat ||
+        event.altKey || event.ctrlKey || event.metaKey || event.shiftKey ||
+        target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT', 'BUTTON'].includes(target.tagName)) {
+        return;
+    }
+
+    event.preventDefault();
+    window.audioAPI.clickPlayPause();
+});
+
+/**
  * Search field handling
  */
 document.getElementById('search-input').addEventListener('keyup', (event) => {

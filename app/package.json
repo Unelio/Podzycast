@@ -9,7 +9,7 @@
     },
     "license": "GPL-3.0",
     "author": "Unelio",
-    "version": "1.1.1",
+    "version": "1.1.2",
     "scripts": {
         "package:linuxAppImage": "bash ./appimage.sh",
         "start": "electron .",
