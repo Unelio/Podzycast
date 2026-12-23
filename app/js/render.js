@@ -92,10 +92,13 @@ document.getElementById('volume').addEventListener('input', () => window.audioAP
 document.getElementById('content-right-player-speed-down').addEventListener('click', () => window.audioAPI.clickSpeedDown());
 document.getElementById('content-right-player-speed-up').addEventListener('click', () => window.audioAPI.clickSpeedUp());
 
-window.onresize = function (event) {
-    if (window.outerWidth <= 900) {
+// A menu bar visibility change also resizes the viewport vertically. Only
+// update the sidebar when the viewport actually crosses the width breakpoint.
+const narrowSidebarLayout = window.matchMedia('(max-width: 900px)');
+narrowSidebarLayout.addEventListener('change', (event) => {
+    if (event.matches) {
         window.navAPI.hideSidebar();
     } else {
-        window.navAPI.showSidebar();
+        window.navAPI.restoreSidebar();
     }
-};
+});

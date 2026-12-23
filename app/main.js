@@ -7,6 +7,9 @@ const fs = require('fs');
 
 const { getPreference, preferencesFilePath, saveDirPath } = require('./js/helper/helper_global');
 const global = require('./js/helper/helper_global');
+const { registerFeedParserService } = require('./js/domain/feed-parser-service');
+
+registerFeedParserService(ipcMain);
 
 app.setName('Podzycast');
 

@@ -5,9 +5,9 @@ const os = require('os');
 const darkMode = require('../domain/dark_mode');
 const sidebar = require('../domain/sidebar');
 
-// ---------------------------------------------------------------------------------------------------------------------
-// GLOBAL
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * GLOBAL
+ */
 
 const saveDirPath = os.homedir() + '/.podzycast';
 const saveFilePath = saveDirPath + '/podzycast-favorite_podcasts.json';
@@ -98,23 +98,6 @@ function fileExistsAndIsNotEmpty(filePath) {
 module.exports.fileExistsAndIsNotEmpty = fileExistsAndIsNotEmpty;
 
 function sanitizeString(input) {
-    // https://owasp.org/www-community/xss-filter-evasion-cheatsheet
-    // TODO: Whitelist malicious code
-    // TODO: remove and cleanup code (using regex)
-    // TODO: return clean string
-
-    // const patterns = [
-    //     /img/im,
-    //     /src=/im,
-    //     /sript/im
-    // ]
-
-    // for (let index = 0; index < patterns.length; index++) {
-    //     const pattern = patterns[index];
-
-    //     console.log(input.match(pattern))
-    // }
-
     let temp = document.createElement('div');
     temp.innerHTML = input;
     let sanitized = temp.textContent || temp.innerText;
@@ -729,68 +712,14 @@ function isPlayableEpisodeDuration(_Duration) {
 }
 module.exports.isPlayableEpisodeDuration = isPlayableEpisodeDuration;
 
-// ---------------------------------------------------------------------------------------------------------------------
-// SETTINGS
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * SETTINGS
+ */
 
 function isProxySet() {
     return getPreference('proxy_enabled', false);
 }
 module.exports.isProxySet = isProxySet;
-
-/**
- * @deprecated No longer needed after merging of settings and favorites files.
- * @param {string} _PodcastName
- * @param {string} _FeedUrl
- */
-// eslint-disable-next-line no-unused-vars
-function addToSettings(_PodcastName, _FeedUrl) {
-    if (fs.existsSync(settingsFilePath)) {
-        let SettingsObject =
-        {
-            'podcastName': _PodcastName,
-            'feedUrl': _FeedUrl,
-            'addToInbox': true
-        };
-
-        let JsonContent = [];
-
-        if (fileExistsAndIsNotEmpty(settingsFilePath)) {
-            JsonContent = JSON.parse(fs.readFileSync(settingsFilePath, 'utf-8'));
-        } else {
-            fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent, null, 2));
-        }
-
-        if (!isInSettings(_FeedUrl)) {
-            JsonContent.push(SettingsObject);
-        }
-
-        fs.writeFileSync(settingsFilePath, JSON.stringify(JsonContent, null, 2));
-    }
-}
-
-/**
- * @deprecated Replaced with isAddedToInbox to improve usage clarity
- * @param {*} _FeedUrl
- */
-// eslint-disable-next-line no-unused-vars
-function getSettings(_FeedUrl) {
-    let ToInbox = true;
-
-    if (fileExistsAndIsNotEmpty(saveFilePath)) {
-        let JsonContent = JSON.parse(fs.readFileSync(saveFilePath, 'utf-8'));
-
-        for (let i = 0; i < JsonContent.length; i++) {
-            if (JsonContent[i].feedUrl === _FeedUrl) {
-                ToInbox = JsonContent[i].addToInbox;
-
-                break;
-            }
-        }
-    }
-
-    return ToInbox;
-}
 
 function isAddedToInbox(_FeedUrl) {
     let ToInbox = true;
@@ -810,45 +739,6 @@ function isAddedToInbox(_FeedUrl) {
 }
 module.exports.isAddedToInbox = isAddedToInbox;
 
-/** @private */
-function isInSettings(_FeedUrl) {
-    let Result = false;
-
-    if (fileExistsAndIsNotEmpty(saveFilePath)) {
-        let JsonContent = JSON.parse(fs.readFileSync(saveFilePath, 'utf-8'));
-
-        for (let i = 0; i < JsonContent.length; i++) {
-            if (JsonContent[i].feedUrl === _FeedUrl) {
-                Result = true;
-                break;
-            }
-        }
-    }
-
-    return Result;
-}
-
-/**
- * @deprecated Replaced with setIsAddedToInbox to improve usage clarity
- * @param {*} _FeedUrl
- * @param {*} _ToInbox
- */
-// eslint-disable-next-line no-unused-vars
-function changeSettings(_FeedUrl, _ToInbox) {
-    if (fileExistsAndIsNotEmpty(saveFilePath)) {
-        let JsonContent = JSON.parse(fs.readFileSync(saveFilePath, 'utf-8'));
-
-        for (let i = 0; i < JsonContent.length; i++) {
-            if (JsonContent[i].feedUrl === _FeedUrl) {
-                JsonContent[i].addToInbox = _ToInbox;
-                break;
-            }
-        }
-
-        fs.writeFileSync(saveFilePath, JSON.stringify(JsonContent, null, 2));
-    }
-}
-
 function setIsAddedToInbox(_FeedUrl, _ToInbox) {
     if (fileExistsAndIsNotEmpty(saveFilePath)) {
         let JsonContent = JSON.parse(fs.readFileSync(saveFilePath, 'utf-8'));
@@ -865,9 +755,9 @@ function setIsAddedToInbox(_FeedUrl, _ToInbox) {
 }
 module.exports.setIsAddedToInbox = setIsAddedToInbox;
 
-// ---------------------------------------------------------------------------------------------------------------------
-// PREFERENCES
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * PREFERENCES
+ */
 
 function setPreference(key, value) {
     if (fs.existsSync(preferencesFilePath)) {

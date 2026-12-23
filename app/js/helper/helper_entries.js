@@ -6,9 +6,9 @@ const animation = require('../domain/animation.js');
 const global = require('./helper_global');
 const navigation = require('./helper_navigation');
 
-// ---------------------------------------------------------------------------------------------------------------------
-// RIGHT COLUMN
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * RIGHT COLUMN
+ */
 
 function unsubscribeListElement(_Self) {
     let ListElement = _Self.parentElement.parentElement;
@@ -16,11 +16,9 @@ function unsubscribeListElement(_Self) {
     let FeedUrl = ListElement.getElementsByClassName('podcast-entry-header')[0].getAttribute('feedUrl');
 
     // NOTE: Remove optically
-
     ListElement.parentElement.removeChild(ListElement);
 
     // NOTE: Remove from files
-
     removeFromFile(global.newEpisodesSaveFilePath, 'channelName', PodcastName, false);
     removeFromFile(global.saveFilePath, 'feedUrl', FeedUrl, true);
 
@@ -59,9 +57,9 @@ function removeFromFile(_File, _ContentReference, _Value, _Break) {
     }
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
-// PODCAST ENTRY
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * PODCAST ENTRY
+ */
 
 function getPodcastElement(_Class, _Artwork, _Subtitle, _Title, _IconElement, _TailElement, _HeaderLayout) {
     let ListElement = document.createElement('li');
@@ -171,12 +169,11 @@ module.exports.deleteEntryWithIcon = deleteEntryWithIcon;
 
 function deleteEntry(_ListElement) {
     if (global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
-        // NOTE: Remove optically
 
+        // NOTE: Remove optically
         deleteFromListView(_ListElement);
 
         // NOTE: Remove from JSON file and overwrite the file
-
         deleteFromFile(_ListElement.getAttribute('url'));
 
         navigation.setItemCounts();
@@ -270,9 +267,9 @@ function clearHistory() {
 }
 module.exports.clearHistory = clearHistory;
 
-// ---------------------------------------------------------------------------------------------------------------------
-// Sort And Filter
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * Sort And Filter
+ */
 
 function sortByName(_Json) {
     let SortArray = [];

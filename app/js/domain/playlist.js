@@ -14,7 +14,6 @@ const CContentHelper = require('../helper/content');
 let helper = new CContentHelper();
 let CPlayer = require('../helper/player');
 let player = new CPlayer();
-// const i18n = window.i18n;
 
 function normalizePlaylistName(_Name) {
     if (_Name.length <= 35) {
@@ -35,7 +34,9 @@ function getInputEntry(_Name) {
     return InputItem;
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * Playlist creation and loading
+ */
 
 /**
  * Handle creation of a new playlist.
@@ -133,7 +134,9 @@ function setContextMenu(_Element) {
     });
 }
 
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * Playlist renaming and content
+ */
 
 function enableRename(_Self) {
     let InputField = _Self.getElementsByTagName('input')[0];
@@ -208,8 +211,10 @@ async function showPlaylistContent(_Self) {
     global.clearTextField(document.getElementById('search-input'));
     global.clearTextField(document.getElementById('new_list-input'));
 
-    // TODO: header can be a input field as well for playlists
-    // TODO: allow inline editing for playlist header
+    /**
+     * TODO: header can be a input field as well for playlists
+     * TODO: allow inline editing for playlist header
+     */
 
     helper.setHeader(PlaylistName);
 
@@ -222,6 +227,7 @@ async function showPlaylistContent(_Self) {
         // if (_Self.innerHTML === JsonContent[i].playlistName)
         if (PlaylistName === JsonContent[i].playlistName) {
             const PlaylistEpisodeUrls = new Set();
+            const NewEpisodesByUrl = new Map();
 
             if (global.fileExistsAndIsNotEmpty(global.newEpisodesSaveFilePath)) {
                 let NewEpisodesJsonContent = JSON.parse(fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8'));
@@ -238,20 +244,18 @@ async function showPlaylistContent(_Self) {
                 navigation.setGridLayout(List, false);
 
                 for (let a = 0; a < NewEpisodesJsonContent.length; a++) {
-                    let Artwork = global.getValueFromFile(global.saveFilePath, 'artworkUrl60', 'collectionName', NewEpisodesJsonContent[a].channelName);
+                    const episode = NewEpisodesJsonContent[a];
+                    NewEpisodesByUrl.set(episode.episodeUrl, episode);
+                    const Artwork = listItem.resolvePodcastArtwork({ channel: episode.channelName, artwork: episode.artworkUrl });
 
-                    if (global.getValueFromFile(global.saveFilePath, 'artworkUrl100', 'collectionName', NewEpisodesJsonContent[a].channelName) !== undefined && global.getValueFromFile(global.saveFilePath, 'artworkUrl100', 'collectionName', NewEpisodesJsonContent[a].channelName) !== 'undefined') {
-                        Artwork = global.getValueFromFile(global.saveFilePath, 'artworkUrl100', 'collectionName', NewEpisodesJsonContent[a].channelName);
-                    }
-
-                    if (Artwork !== null) {
+                    if (JsonContent[i].podcastList.includes(episode.channelName)) {
                         let ListElement = listItem.buildListItem(new listItem.cListElement(
                             [
-                                listItem.getImagePart(Artwork),
+                                listItem.getImagePart(episode.episodeImage, Artwork),
                                 listItem.getBoldTextPart(NewEpisodesJsonContent[a].episodeTitle),
                                 listItem.getSubTextPart(global.normalizeEpisodeDuration(NewEpisodesJsonContent[a].duration) || global.normalizeEpisodeDuration(NewEpisodesJsonContent[a].episodeLength) || '-'),
                                 listItem.getTextPart(NewEpisodesJsonContent[a].channelName),
-                                listItem.getDescriptionPart(infoIcon, NewEpisodesJsonContent[a].EpisodeDescription),
+                                listItem.getDescriptionPart(infoIcon, episode.episodeDescription || ''),
                                 listItem.getIconButtonPart(deleteIcon),
                                 listItem.getIconButtonPart(addEpisodeIcon)
                             ],
@@ -269,20 +273,15 @@ async function showPlaylistContent(_Self) {
                         ListElement.setAttribute('length', NewEpisodesJsonContent[a].episodeLength);
                         ListElement.setAttribute('artworkUrl', Artwork);
                         ListElement.setAttribute('episodeImagekUrl', NewEpisodesJsonContent[a].episodeImage);
-                        ListElement.setAttribute('published', NewEpisodesJsonContent[a].published);
+                        ListElement.setAttribute('published', episode.published || '');
+                        ListElement.setAttribute('description', episode.episodeDescription || '');
+                        ListElement.setAttribute('duration', episode.duration || '');
                         ListElement.setAttribute('playlist', PlaylistName);
                         ListElement.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
 
-                        // NOTE: show just episodes of the playlist saved podcast
-
-                        for (let j = 0; j < JsonContent[i].podcastList.length; j++) {
-                            if (NewEpisodesJsonContent[a].channelName === JsonContent[i].podcastList[j]) {
-                                PlaylistEpisodeUrls.add(NewEpisodesJsonContent[a].episodeUrl);
-                                List.append(ListElement);
-                                episodeCount++;
-                                break;
-                            }
-                        }
+                        PlaylistEpisodeUrls.add(episode.episodeUrl);
+                        List.append(ListElement);
+                        episodeCount++;
                     }
                 }
             }
@@ -303,9 +302,15 @@ async function showPlaylistContent(_Self) {
                         continue;
                     }
 
+                    const NewEpisode = NewEpisodesByUrl.get(PlaylistEpisode.episodeUrl) || {};
+                    const Artwork = listItem.resolvePodcastArtwork({
+                        channel: PlaylistEpisode.channelName,
+                        artwork: PlaylistEpisode.artworkUrl || NewEpisode.artworkUrl
+                    });
+                    const EpisodeArtwork = PlaylistEpisode.episodeImage || NewEpisode.episodeImage || '';
                     const ListElement = listItem.buildListItem(new listItem.cListElement(
                         [
-                            listItem.getImagePart(PlaylistEpisode.episodeImage || PlaylistEpisode.artworkUrl || '', PlaylistEpisode.artworkUrl || ''),
+                            listItem.getImagePart(EpisodeArtwork, Artwork),
                             listItem.getBoldTextPart(PlaylistEpisode.episodeTitle),
                             listItem.getSubTextPart(global.normalizeEpisodeDuration(PlaylistEpisode.duration) || global.normalizeEpisodeDuration(PlaylistEpisode.episodeLength) || '-'),
                             listItem.getTextPart(PlaylistEpisode.channelName),
@@ -324,9 +329,11 @@ async function showPlaylistContent(_Self) {
                     ListElement.setAttribute('type', PlaylistEpisode.episodeType);
                     ListElement.setAttribute('url', PlaylistEpisode.episodeUrl);
                     ListElement.setAttribute('length', PlaylistEpisode.episodeLength || PlaylistEpisode.duration || '');
-                    ListElement.setAttribute('artworkUrl', PlaylistEpisode.artworkUrl || PlaylistEpisode.episodeImage || '');
-                    ListElement.setAttribute('episodeImagekUrl', PlaylistEpisode.episodeImage || '');
+                    ListElement.setAttribute('artworkUrl', Artwork);
+                    ListElement.setAttribute('episodeImagekUrl', EpisodeArtwork);
                     ListElement.setAttribute('description', PlaylistEpisode.episodeDescription || '');
+                    ListElement.setAttribute('published', PlaylistEpisode.published || '');
+                    ListElement.setAttribute('duration', PlaylistEpisode.duration || '');
                     ListElement.setAttribute('playlist', PlaylistName);
                     ListElement.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
 

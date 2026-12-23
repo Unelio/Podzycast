@@ -5,9 +5,9 @@ const global = require('./helper_global');
 const playlist = require('../domain/playlist');
 
 
-// ---------------------------------------------------------------------------------------------------------------------
-// LEFT COLUMN
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * LEFT COLUMN
+ */
 
 function setItemCounts() {
     let FavoritesCount = document.getElementById('menu-favorites').getElementsByClassName('menu-count')[0];
@@ -153,9 +153,9 @@ function resetLayout(_List) {
 }
 
 
-// ---------------------------------------------------------------------------------------------------------------------
-// MARK: RIGHT COLUMN
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * MARK: RIGHT COLUMN
+ */
 
 function setHeaderViewAction(_Mode) {
     switch (_Mode) {
@@ -192,9 +192,9 @@ function toggleList(_View) {
 }
 module.exports.toggleList = toggleList;
 
-// ---------------------------------------------------------------------------------------------------------------------
-// MARK: MENU & PLAYLISTS
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * MARK: MENU & PLAYLISTS
+ */
 
 function clearMenuSelection() {
     let Menu = document.getElementById('menu');
@@ -256,7 +256,7 @@ function addEpisodeToPlaylist(_PlaylistName, _Episode) {
         episodeImage: normalizeValue(_Episode.episodeImage) || normalizeValue(_Episode.episodeImagekUrl),
         published: normalizeValue(_Episode.published),
         duration: normalizeValue(_Episode.duration),
-        artworkUrl: normalizeValue(_Episode.artworkUrl) || normalizeValue(_Episode.episodeImage) || normalizeValue(_Episode.episodeImagekUrl)
+        artworkUrl: normalizeValue(_Episode.artworkUrl)
     };
 
     if (Episode.episodeUrl === '' || Episode.episodeTitle === '') {
@@ -272,10 +272,16 @@ function addEpisodeToPlaylist(_PlaylistName, _Episode) {
             JsonContent[i].episodeList = [];
         }
 
-        const alreadyAdded = JsonContent[i].episodeList.some((episode) => episode.episodeUrl === Episode.episodeUrl);
+        const alreadyAdded = JsonContent[i].episodeList.find((episode) => episode && episode.episodeUrl === Episode.episodeUrl);
 
         if (!alreadyAdded) {
             JsonContent[i].episodeList.unshift(Episode);
+        } else {
+            Object.keys(Episode).forEach((key) => {
+                if (!normalizeValue(alreadyAdded[key]) && Episode[key]) {
+                    alreadyAdded[key] = Episode[key];
+                }
+            });
         }
 
         break;

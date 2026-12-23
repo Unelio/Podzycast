@@ -18,10 +18,9 @@ const { ITunesSearchApi } = require('./js/classes/itunes_search_api');
 
 function startBackgroundFeedRefresh() {
     const refresh = () => {
-        const feedPromise = feed.readFeeds();
-
-        if (feedPromise && typeof feedPromise.then === 'function') {
-            feedPromise.then((insertedEpisodes) => {
+        Promise.resolve()
+            .then(() => feed.readFeedsIfDue())
+            .then((insertedEpisodes) => {
                 const episodesMenu = document.getElementById('menu-episodes');
 
                 if (episodesMenu !== null && episodesMenu.classList.contains('selected')) {
@@ -29,8 +28,8 @@ function startBackgroundFeedRefresh() {
                 }
 
                 navigation.setItemCounts();
-            });
-        }
+            })
+            .catch((error) => console.error(error));
     };
 
     if (typeof window.requestIdleCallback === 'function') {
@@ -100,7 +99,7 @@ contextBridge.exposeInMainWorld('navAPI', {
     clickNewList: () => global.focusTextField('new_list-input'),
     toggleSidebar: (propertyName) => sidebar.toggle(global.getPreference(propertyName)),
     hideSidebar: () => sidebar.hide(),
-    showSidebar: () => sidebar.show(),
+    restoreSidebar: () => sidebar.init(),
     loseFocus: (element) => navigation.clearRenameFocus(element),
     subscribePodcast: async (self, artists, collection, artwork30, artwork60, artwork100, feedUrl, collectionId) => {
         const resolvedFeedUrl = normalizeFeedUrl(feedUrl) || await resolveFeedUrlFromCollectionId(collectionId);
@@ -246,7 +245,6 @@ ipcRenderer.on('ctx-episode-command', (e, cmd, episodeJson, playlistName) => {
     switch (cmd) {
         case 'ctx-cmd-add':
             navigation.addEpisodeToPlaylist(playlistName, JSON.parse(episodeJson));
-            playlist.showPlaylistContent(document.getElementById('playlist-' + playlistName.toLowerCase().replaceAll(' ', '-')));
             break;
         default: break;
     }

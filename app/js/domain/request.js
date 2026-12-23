@@ -16,77 +16,13 @@ const axiosInstance = axios.create({
     }
 });
 
-const eRequest = {
-    http: 1,
-    https: 2
-};
-
-/** @deprecated */
-function makeRequest(_Options, _FallbackOptions, _Callback, _eRequest) {
-    // NOTE: Give the result JSON string to the given _Callback methode
-    // NOTE: The _Callback methode need one argument to catch the JSON result string
-
-    let Req = undefined;
-
-    switch (_eRequest) {
-        case eRequest.http:
-            Req = http.request(_Options, function (_Res) {
-                let Chunks = [];
-
-                _Res.on('data', function (_Chunk) {
-                    Chunks.push(_Chunk);
-                });
-
-                updateFeedURLStatus(true, _Options);
-            });
-            break;
-
-        case eRequest.https:
-        default:
-            Req = https.request(_Options, function (_Res) {
-                let Chunks = [];
-
-                _Res.on('data', function (_Chunk) {
-                    Chunks.push(_Chunk);
-                });
-                _Res.on('end', function () {
-                    _Callback(Buffer.concat(Chunks).toString().trim(), _eRequest, _Options);
-                });
-
-                // updateFeedURLStatus(true, _Options);
-
-            });
-            break;
-    }
-
-    // NOTE: In case of any error try the given fallback options (can be proxy settings)
-
-    if (Req !== undefined) {
-        Req.on('error', function(_Error) {
-            console.log('Problem with request: ' + _Error.message);
-
-            updateFeedURLStatus(false, _Options);
-
-            if (_FallbackOptions !== null) {
-                console.log('Use fallback options: ' + _FallbackOptions);
-
-                makeRequest(_FallbackOptions, null, _Callback, _eRequest);
-
-                updateFeedURLStatus(false, _Options);
-            }
-        });
-
-        Req.end();
-    }
-}
-
 /**
  * Request the entire RSS feed for a given podcast URL.
  * @param {string} feedUrl RSS URL of the podcast feed.
  * @param {boolean} returnRawData Whether the response should be parsed from xml into a podcast JSON object.
  * @returns RSS feed in JSON format. If returnRawData is true, returns unparsed data.
  */
-function requestPodcastFeed(feedUrl, returnRawData, maxItems) {
+function requestPodcastFeed(feedUrl, returnRawData, maxItems, options = {}) {
     return new Promise((resolve, reject) => {
 
         let requestConfig = {};
@@ -106,9 +42,15 @@ function requestPodcastFeed(feedUrl, returnRawData, maxItems) {
             };
         }
 
+        if (options.timeout) {
+            requestConfig.timeout = options.timeout;
+        }
+
         if (feedUrlObject.protocol === 'https:') {
-            // NOTE: Allow URLs with expired SSL certificate. Do not reject them.
-            // TODO: Could be a config option for the user to enable/disable more security
+            /**
+             * NOTE: Allow URLs with expired SSL certificate. Do not reject them.
+             * TODO: Could be a config option for the user to enable/disable more security
+             */
             requestConfig.httpsAgent = new https.Agent({
                 rejectUnauthorized: false
             });
@@ -118,7 +60,7 @@ function requestPodcastFeed(feedUrl, returnRawData, maxItems) {
 
         axiosInstance
             .get(feedUrl, requestConfig)
-            .then(function (response) {
+            .then(async function (response) {
                 updateFeedStatus(feedUrl, response.status);
 
                 if (response.status >= 400) {
@@ -126,7 +68,7 @@ function requestPodcastFeed(feedUrl, returnRawData, maxItems) {
                 }
 
                 if (returnRawData === undefined || returnRawData === false) {
-                    resolve(parseXmlToJson(response.data, maxItems));
+                    resolve(options.parse ? await options.parse(response.data, maxItems) : parseXmlToJson(response.data, maxItems));
                 } else {
                     resolve(response.data);
                 }
@@ -185,16 +127,18 @@ function parseXmlToJson(xml, maxItems) {
     }
 
     if (!rss.image && channel['itunes:image']) {
-        rss.image = channel['itunes:image'].href;
+        rss.image = channel['itunes:image']['@_href'];
     }
 
 
     let items = channel.item !== undefined ? channel.item : channel.entry;
     if (items && !Array.isArray(items)) {
-        // the main 'items' code block below expects the items variable to be an Array of Objects
-        // but if in the originating XML the channel element contains only a single item, the items
-        // variable is set to a literal Object instead of an Array of Objects of length 1. It is fixed
-        // here so the items variable behaves the same whether it contains 1 or many items
+        /**
+         * the main 'items' code block below expects the items variable to be an Array of Objects
+         * but if in the originating XML the channel element contains only a single item, the items
+         * variable is set to a literal Object instead of an Array of Objects of length 1. It is fixed
+         * here so the items variable behaves the same whether it contains 1 or many items
+         */
         items = [items];
     }
 
@@ -202,8 +146,10 @@ function parseXmlToJson(xml, maxItems) {
         const itemsToProcess = maxItems ? items.slice(0, maxItems) : items;
 
         itemsToProcess.forEach(val => {
-            // TODO: Update podcast episode object keys to use camelcase.
-            //      This will require updating the names in other files.
+            /**
+             * TODO: Update podcast episode object keys to use camelcase.
+             *      This will require updating the names in other files.
+             */
             /* eslint-disable camelcase */
             let obj = {};
             obj.title = val['itunes:title'] !== undefined ? val['itunes:title'] : val.title;
@@ -220,7 +166,7 @@ function parseXmlToJson(xml, maxItems) {
             obj.link = obj.url;
             obj.author = val.author && val.author.name ? val.author.name : val['dc:creator'];
             obj.published = val.created ? Date.parse(val.created) : val.pubDate ? Date.parse(val.pubDate) : Date.now();
-            obj.created = val.updated ? Date.parse(val.updated) : val.pubDate ? Date.parse(val.pubDate) : val.created ? Date.parse(val.created) : Date.now;
+            obj.created = val.updated ? Date.parse(val.updated) : val.pubDate ? Date.parse(val.pubDate) : val.created ? Date.parse(val.created) : Date.now();
             obj.category = val.category || [];
             obj.content = val.content && val.content.$t ? val.content.$t : null;
 
@@ -310,6 +256,7 @@ function parseXmlToJson(xml, maxItems) {
 
     return rss;
 }
+module.exports.parseXmlToJson = parseXmlToJson;
 
 function updateFeedStatus(feedUrl, status) {
     const content = fs.readFileSync(global.saveFilePath, 'utf-8');
@@ -327,36 +274,3 @@ function updateFeedStatus(feedUrl, status) {
     }
 }
 
-/** @deprecated */
-function updateFeedURLStatus(isURLWorking, _Options) {
-    if (_Options) {
-        let feedURL = null;
-
-        if (typeof _Options === 'object' && _Options.path) {
-            feedURL = _Options.path;
-        } else {
-            feedURL = _Options;
-        }
-
-        feedURL = feedURL.replace(/(http|https):\/\//, '').replace('.xml', '');
-
-        // Check if JSON with feeds exists
-        if (fs.readFileSync(global.saveFilePath, 'utf-8') !== '') {
-            let JsonContentOld = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
-            let JsonContentNew = JSON.parse(fs.readFileSync(global.saveFilePath, 'utf-8'));
-
-            for (let i = 0; i < JsonContentNew.length; i++) {
-                // Find feed item that's returning error
-                if (feedURL === JsonContentNew[i].feedUrl.replace(/(http|https):\/\//, '').replace('.xml', '')) {
-                    // Update feedUrlStatus prop
-                    JsonContentNew[i].feedUrlStatus = !isURLWorking ? 500 : 200;
-                }
-            }
-
-            // Update JSON with feeds if there are changes
-            if (JsonContentOld !== JsonContentNew) {
-                fs.writeFileSync(global.saveFilePath, JSON.stringify(JsonContentNew, null, 2));
-            }
-        }
-    }
-}

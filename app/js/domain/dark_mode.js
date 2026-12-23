@@ -53,7 +53,9 @@ function initDarkMode() {
 module.exports.initDarkMode = initDarkMode;
 
 
-// --------------------------------------------------------------------------------------------------------------------
+/**
+ * Dark mode stylesheet helpers
+ */
 
 /**
  * @private

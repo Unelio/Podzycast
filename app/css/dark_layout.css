@@ -30,8 +30,9 @@ body {
     background: #333 !important;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* Left */
+/**
+ * Left
+ */
 
 #search {
     background: #333;
@@ -85,8 +86,9 @@ input {
     color: #FFF;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* Right */
+/**
+ * Right
+ */
 
 .podcast-entry,
 .settings {
@@ -99,6 +101,10 @@ input {
 
 .settings-unsubscribe {
     background: #111;
+}
+
+.settings-unsubscribe:hover {
+    background: #222;
 }
 
 .podcast-entry-actions svg {
@@ -117,6 +123,23 @@ li[aria-label="main-container"]:hover {
 .list-item-row-layout.select-episode:hover,
 li[aria-label="main-container"].select-episode:hover {
     background: #2979FF !important;
+}
+
+.episode-description-tooltip[popover] {
+    border-color: #414141;
+    background: #222;
+    color: #FFF;
+    color-scheme: dark;
+    box-shadow: 0 4px 16px #0005;
+}
+
+.episode-description-tooltip::-webkit-scrollbar-thumb,
+.episode-description-tooltip::-webkit-scrollbar-thumb:window-inactive {
+    background-color: #727272;
+}
+
+.episode-description-tooltip::-webkit-scrollbar-thumb:hover {
+    background-color: #929292;
 }
 
 #content-right {

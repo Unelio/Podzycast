@@ -12,6 +12,7 @@ const mainBody = require('../interface/main_body');
 const { brokenLinkIcon, favorite } = require('../interface/icons');
 const { handleDragStart } = require('./drag_handler');
 const request = require('./request');
+const { createFeedParser } = require('./feed-parser-renderer');
 
 const helper = new CContentHelper();
 const player = new CPlayer();
@@ -129,12 +130,14 @@ async function showNewEpisodes() {
 
             const JsonData = [
                 {
-                    'artwork': Artwork,
+                    'artwork': JsonContent[i].artworkUrl || Artwork,
                     'name': episodeTitle,
                     'channel': channelName,
                     'published': formatEpisodePublishedDate(JsonContent[i]),
+                    'rawPublished': JsonContent[i].published,
                     'description': global.sanitizeString(JsonContent[i].episodeDescription),
                     'duration': global.sanitizeString(global.normalizeEpisodeDuration(JsonContent[i].duration) || global.normalizeEpisodeDuration(JsonContent[i].episodeLength) || '-'),
+                    'rawDuration': JsonContent[i].duration,
                     'progress': JsonContent[i].progress,
                     'type': JsonContent[i].episodeType,
                     'url': JsonContent[i].episodeUrl,
@@ -201,12 +204,14 @@ async function appendNewEpisodes(newEpisodes) {
 
             const jsonData = [
                 {
-                    'artwork': artwork,
+                    'artwork': episode.artworkUrl || artwork,
                     'name': episodeTitle,
                     'channel': channelName,
                     'published': formatEpisodePublishedDate(episode),
+                    'rawPublished': episode.published,
                     'description': global.sanitizeString(episode.episodeDescription),
                     'duration': global.sanitizeString(global.normalizeEpisodeDuration(episode.duration) || global.normalizeEpisodeDuration(episode.episodeLength) || '-'),
+                    'rawDuration': episode.duration,
                     'progress': episode.progress,
                     'type': episode.episodeType,
                     'url': episode.episodeUrl,
@@ -260,20 +265,24 @@ async function hydrateMissingPublishedDates(jsonContent) {
 
     const feedCache = new Map();
 
-    await Promise.all(Array.from(channelsToHydrate).map(async (channelName) => {
-        const feedUrl = feedUrlByChannelName.get(channelName);
-
-        if (!feedUrl) {
-            return;
+    const parser = createFeedParser();
+    try {
+        let first = true;
+        for (const channelName of channelsToHydrate) {
+            const feedUrl = feedUrlByChannelName.get(channelName);
+            if (!feedUrl) continue;
+            if (!first) await new Promise((resolve) => setTimeout(resolve, 75));
+            first = false;
+            try {
+                const podcastFeed = await request.requestPodcastFeed(feedUrl, false, undefined, { parse: parser.parse, timeout: 30000 });
+                feedCache.set(channelName, podcastFeed.items || []);
+            } catch (error) {
+                console.error(error);
+            }
         }
-
-        try {
-            const podcastFeed = await request.requestPodcastFeed(feedUrl, false);
-            feedCache.set(channelName, podcastFeed.items || []);
-        } catch (error) {
-            console.error(error);
-        }
-    }));
+    } finally {
+        await parser.close();
+    }
 
     let hasChanges = false;
 
@@ -299,7 +308,16 @@ async function hydrateMissingPublishedDates(jsonContent) {
     }
 
     if (hasChanges) {
-        fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(jsonContent, null, 2));
+        const savedContent = fs.readFileSync(global.newEpisodesSaveFilePath, 'utf-8');
+        const currentEpisodes = savedContent === '' ? [] : JSON.parse(savedContent);
+        const hydratedDates = new Map(jsonContent
+            .map((episode) => [global.normalizeEpisodeUrl(episode.episodeUrl), episode.published])
+            .filter(([url]) => url !== ''));
+        currentEpisodes.forEach((episode) => {
+            const published = hydratedDates.get(global.normalizeEpisodeUrl(episode.episodeUrl));
+            if (getPublishedTimestamp(episode) === 0 && published) episode.published = published;
+        });
+        fs.writeFileSync(global.newEpisodesSaveFilePath, JSON.stringify(currentEpisodes, null, 2));
     }
 
     return hasChanges;
@@ -327,7 +345,7 @@ function refreshDisplayedPublishedDates(jsonContent) {
         }
 
         const listItemElement = listItemsByUrl.get(episodeUrl);
-        const publishedValue = normalizeEpisodeAttribute(episode.published);
+        const publishedValue = String(episode.published);
 
         if (listItemElement.getAttribute('published') === publishedValue) {
             continue;
@@ -509,8 +527,10 @@ async function showHistory() {
             showHistory();
         };
 
-        // NOTE: Show just the last 100 entries in History
-        // TODO: The can be loaded after user interaction
+        /**
+         * NOTE: Show just the last 100 entries in History
+         * TODO: The can be loaded after user interaction
+         */
 
         let Count = ((JsonContent.length <= 100) ? JsonContent.length : 100);
 

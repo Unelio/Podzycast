@@ -73,7 +73,48 @@ div[aria-label="podcast-actions"] .bi-plus-square:hover {
 }
 
 .list-item-description i.bi-info-circle {
-    cursor: pointer;
+    cursor: help;
+}
+
+.episode-description-tooltip[popover] {
+    position: fixed;
+    margin: 0;
+    width: max-content;
+    max-width: min(480px, calc(100vw - 16px));
+    max-height: min(360px, calc(100vh - 16px));
+    overflow: auto;
+    padding: 12px 16px;
+    border: 1px solid #C8C8C8;
+    border-radius: 8px;
+    background: #FFF;
+    color: #222;
+    color-scheme: light;
+    box-shadow: 0 4px 16px #0003;
+    font: 14px/1.6 "Roboto", sans-serif;
+    text-align: left;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    user-select: text;
+}
+
+.episode-description-tooltip::-webkit-scrollbar {
+    width: 10px;
+}
+
+.episode-description-tooltip::-webkit-scrollbar-track {
+    background: transparent;
+}
+
+.episode-description-tooltip::-webkit-scrollbar-thumb,
+.episode-description-tooltip::-webkit-scrollbar-thumb:window-inactive {
+    background: #DEDEDE;
+    background-clip: padding-box;
+    border: 2px solid transparent;
+    border-radius: 5px;
+}
+
+.episode-description-tooltip::-webkit-scrollbar-thumb:hover {
+    background-color: #BEBEBE;
 }
 
 .list-item-bold-text {

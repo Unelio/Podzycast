@@ -4,7 +4,9 @@ const fs = require('fs');
 const global = require('./../helper/helper_global');
 
 
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * PLAYLIST
+ */
 
 class CPlaylist {
     constructor(id, playlistName, items) {
@@ -17,21 +19,11 @@ class CPlaylist {
         this.items.unshift(item);
     }
 
-    removeItem(item) {
-        // this.items.foreach(element) {
-        //     return element === item ? true : false
-        // }
-    }
-
     getItemCount() {
         return this.items.lenght;
     }
 }
 module.exports.CPlaylist = CPlaylist;
-
-function getLatestEpisodePlaylist() {
-    CPlaylist();
-}
 
 /**
  * Helper to load playlists, optionally including their episodes.

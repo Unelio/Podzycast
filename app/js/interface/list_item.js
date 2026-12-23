@@ -5,6 +5,7 @@ const animation = require('../domain/animation.js');
 const { translateSync } = require('../helper/i18n');
 
 const podcastArtworkCache = new Map();
+let descriptionTooltipId = 0;
 
 function getFavoriteTooltip(isSubscribed) {
     return translateSync(isSubscribed ? 'Unsubscribe' : 'Subscribe');
@@ -40,30 +41,37 @@ function buildListItem(_JsonObject, _Layout) {
 }
 module.exports.buildListItem = buildListItem;
 
-// TODO: Remove because it is not being used
-// eslint-disable-next-line no-unused-vars
-function getListItemPart(_Container, _Position) {
-    return _Container.children[_Position];
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * LIST ITEM PARTS
+ */
 
 function getImagePart(_Artwork, _FallbackArtwork) {
     let ImageElement = document.createElement('img');
 
-    ImageElement.src = _Artwork;
-
-    if (normalizeArtworkValue(_FallbackArtwork) !== null && normalizeArtworkValue(_FallbackArtwork) !== normalizeArtworkValue(_Artwork)) {
-        ImageElement.dataset.fallbackArtwork = normalizeArtworkValue(_FallbackArtwork);
-        ImageElement.onerror = function () {
-            this.onerror = null;
-            this.src = this.dataset.fallbackArtwork;
-        };
-    }
+    setImageArtwork(ImageElement, _Artwork, _FallbackArtwork);
 
     return ImageElement;
 }
 module.exports.getImagePart = getImagePart;
+
+function setImageArtwork(image, artwork, fallbackArtwork) {
+    const darkMode = global.getPreference('darkmode', false) === true ||
+        (global.getPreference('lightmode', false) !== true && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    const placeholder = darkMode ? './img/podzycast-placeholder-light.png' : './img/podzycast-placeholder-dark.png';
+    const candidates = [...new Set([artwork, fallbackArtwork, placeholder].map(normalizeArtworkValue).filter(Boolean))];
+    let index = 0;
+
+    image.onerror = function () {
+        index++;
+        if (index < candidates.length) {
+            this.src = candidates[index];
+        } else {
+            this.onerror = null;
+        }
+    };
+    image.src = candidates[index];
+}
+module.exports.setImageArtwork = setImageArtwork;
 
 function getBoldTextPart(_Text) {
     let TextElement = document.createElement('div');
@@ -87,11 +95,76 @@ module.exports.getTextPart = getTextPart;
 
 function getDescriptionPart(_Icon, _Text) {
     let TextElement = document.createElement('div');
+    const tooltip = document.createElement('div');
+    const content = document.createElement('div');
+
+    content.innerHTML = typeof _Text === 'string' ? _Text : '';
+    content.querySelectorAll('script, style').forEach((element) => element.remove());
+    content.querySelectorAll('br').forEach((element) => element.replaceWith('\n'));
+    content.querySelectorAll('p, div, li, h1, h2, h3, h4, h5, h6, blockquote').forEach((element) => {
+        element.append('\n');
+    });
 
     TextElement.innerHTML = _Icon;
-    TextElement.title = global.sanitizeString(_Text);
     TextElement.classList.add('list-item-description');
     TextElement.classList.add('list-item-icon');
+    TextElement.tabIndex = 0;
+    TextElement.setAttribute('role', 'button');
+    TextElement.setAttribute('aria-label', translateSync('Description'));
+
+    tooltip.id = `episode-description-${++descriptionTooltipId}`;
+    tooltip.classList.add('episode-description-tooltip');
+    tooltip.setAttribute('role', 'tooltip');
+    tooltip.setAttribute('popover', 'manual');
+    tooltip.textContent = content.textContent.replace(/\r\n?/g, '\n')
+        .replace(/[^\S\n]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+    TextElement.setAttribute('aria-describedby', tooltip.id);
+    TextElement.append(tooltip);
+
+    function showDescription() {
+        if (!tooltip.matches(':popover-open')) {
+            tooltip.showPopover();
+        }
+
+        const anchor = TextElement.getBoundingClientRect();
+        const box = tooltip.getBoundingClientRect();
+        const left = Math.max(8, Math.min(anchor.left, window.innerWidth - box.width - 8));
+        const top = anchor.bottom + box.height <= window.innerHeight - 8
+            ? anchor.bottom
+            : Math.max(8, anchor.top - box.height);
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+    }
+
+    function hideDescription() {
+        if (tooltip.matches(':popover-open')) {
+            tooltip.hidePopover();
+        }
+    }
+
+    TextElement.addEventListener('mouseenter', showDescription);
+    TextElement.addEventListener('mouseleave', () => {
+        if (document.activeElement !== TextElement) hideDescription();
+    });
+    TextElement.addEventListener('focus', showDescription);
+    TextElement.addEventListener('blur', () => {
+        if (!TextElement.matches(':hover')) hideDescription();
+    });
+    TextElement.addEventListener('click', (event) => event.stopPropagation());
+    TextElement.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+            hideDescription();
+            event.stopPropagation();
+        } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            tooltip.scrollTop += event.key === 'ArrowDown' ? 40 : -40;
+            event.preventDefault();
+            event.stopPropagation();
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            showDescription();
+            event.preventDefault();
+            event.stopPropagation();
+        }
+    });
 
     return TextElement;
 }
@@ -174,8 +247,9 @@ function rememberPodcastArtwork(channelName, artwork) {
 }
 module.exports.rememberPodcastArtwork = rememberPodcastArtwork;
 
-// * ---------------------------------------------------------------------------------------------------------------------
-// * MARK: NEW Render Section using Json2Html
+/**
+ * MARK: NEW Render Section using Json2Html
+ */
 
 /**
  * @param {object} _JsonData - Array of objects, keys used in template
@@ -207,9 +281,7 @@ function renderNewEpisodeItem(_JsonData) {
                             '<>': 'img',
                             'class': 'rounded shadow-sm',
                             'style': 'width: 55px; height: 55px',
-                            'data-podcast-artwork': '${artwork}',
-                            'src': (obj) => normalizeArtworkValue(obj.episodeImagekUrl) || resolvePodcastArtwork(obj) || '',
-                            'onerror': 'this.onerror=null; if (this.dataset.podcastArtwork) { this.src = this.dataset.podcastArtwork; }'
+                            'alt': ''
                         },
                         {
                             '<>': 'div',
@@ -245,32 +317,11 @@ function renderNewEpisodeItem(_JsonData) {
                                 }
                             ]
                         },
-                        // TODO: display shownotes
-                        // {
-                        //     '<>': 'a',
-                        //     'class': 'btn btn-primary',
-                        //     'data-bs-toggle': 'collapse',
-                        //     'href': '#collapseExample',
-                        //     'role': 'button',
-                        //     'aria-expanded': 'false',
-                        //     'aria-controls': 'collapseExample',
-                        //     'text': 'Desc'
-                        // },
-                        // {
-                        //     '<>': 'div',
-                        //     'id': 'collapseExample',
-                        //     'class': 'collapse',
-                        //     'html': '${description}'
-                        // },
                         {
                             '<>': 'div',
                             'class': 'opacity-75 align-self-center px-3',
                             'aria-label': 'podcast-actions',
                             'html': [
-                                // {
-                                //     '<>': 'i',
-                                //     'class': 'bi bi-info-circle fs-5 d-block'
-                                // },
                                 {
                                     '<>': 'i',
                                     'class': 'bi bi-trash3 fs-5 d-block',
@@ -302,10 +353,6 @@ function renderNewEpisodeItem(_JsonData) {
                                     '<>': 'div',
                                     'class': 'progress-bar',
                                     'style': 'width: ${progress}%; background-color: var(--progress-color)'
-
-                                    // ProgressElement.classList.add('list-item-progress-container');
-                                    // Progress.classList.add('list-item-progress');
-                                    // Progress.style.width = _Progress ? _Progress + '%' : '0%';
                                 }
                             ]
                         }
@@ -319,6 +366,14 @@ function renderNewEpisodeItem(_JsonData) {
     template.innerHTML = html.trim();
 
     let child = template.content.firstElementChild;
+    const episode = _JsonData[0];
+    const podcastArtwork = resolvePodcastArtwork(episode);
+    child.setAttribute('artworkUrl', podcastArtwork);
+    child.setAttribute('episodeImagekUrl', normalizeArtworkValue(episode.episodeImagekUrl) || '');
+    child.setAttribute('description', episode.description || '');
+    child.setAttribute('duration', episode.rawDuration || '');
+    child.setAttribute('published', episode.rawPublished || '');
+    setImageArtwork(child.querySelector('img'), episode.episodeImagekUrl, podcastArtwork);
 
     // Action for list item: play expisode
     child.setAttribute('onclick', 'window.audioAPI.clickEpisode(this)');
@@ -340,14 +395,14 @@ function renderNewEpisodeItem(_JsonData) {
 module.exports.renderNewEpisodeItem = renderNewEpisodeItem;
 
 function resolvePodcastArtwork(obj) {
-    const cacheArtwork = normalizeArtworkValue(podcastArtworkCache.get(obj.channel));
-    if (cacheArtwork) {
-        return cacheArtwork;
-    }
-
     const directArtwork = normalizeArtworkValue(obj.artwork);
     if (directArtwork) {
         return directArtwork;
+    }
+
+    const cacheArtwork = normalizeArtworkValue(podcastArtworkCache.get(obj.channel));
+    if (cacheArtwork) {
+        return cacheArtwork;
     }
 
     if (normalizeArtworkValue(obj.channel)) {
@@ -364,6 +419,7 @@ function resolvePodcastArtwork(obj) {
 
     return '';
 }
+module.exports.resolvePodcastArtwork = resolvePodcastArtwork;
 
 function normalizeArtworkValue(value) {
     if (typeof value !== 'string') {
@@ -463,12 +519,6 @@ function renderNewSearchResultItem(_JsonData) {
             "${_JsonData.collectionId}"
         )`
     );
-
-    // TODO: Action to unsubscribe to the Podcast
-    // child.querySelector('.bi-bookmark-heart-fill')?.setAttribute(
-    //   'onclick',
-    //   'window.navAPI.subscribePodcast(this)'
-    // )
 
     return child;
 }

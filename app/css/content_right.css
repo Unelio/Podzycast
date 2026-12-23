@@ -36,7 +36,6 @@ h1 {
 }
 
 #content-right-header-actions {
-    /* opacity: 0.8; */
     align-self: center;
 }
 
@@ -61,7 +60,6 @@ h1 {
 #content-right-body {
     grid-area: list;
     background: #FFF;
-    /*height: calc(100% - 4.5em);*/
     overflow: auto;
 }
 
@@ -69,9 +67,9 @@ h1 {
     grid-area: audio-player;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* NOTE: Podcast entry list */
-/* ------------------------------------------------------------------------------------------------------------------ */
+/**
+ * NOTE: Podcast entry list
+ */
 
 #list {
     margin: 0;
@@ -188,7 +186,6 @@ h1 {
 
 .podcast-entry-title {
     grid-area: title;
-    /*align-self: flex-end;*/
     text-overflow: ellipsis;
     white-space: nowrap;
     overflow: hidden;
@@ -219,7 +216,6 @@ h1 {
 .done::after {
     content: "Done";
     font-size: 11px;
-    /*background: #039BE5;*/
     background: #4CAF50;
     color: #FFF;
     padding: 0.3em;
@@ -230,9 +226,9 @@ h1 {
     margin-left: 1em;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* NOTE: Grid layout for list */
-/* ------------------------------------------------------------------------------------------------------------------ */
+/**
+ * NOTE: Grid layout for list
+ */
 
 .grid-layout {
     display: grid;
@@ -316,14 +312,8 @@ h1 {
 }
 
 .icon-link-broken-wrapper {
-    position: absolute!important;
-    /* top: 0;
-    right: 4px; */
-
-    /* inset: 0; */
-
+    position: absolute !important;
     top: 24px;
-    /* bottom: 0; */
     left: 0;
     right: 0;
     margin: auto;
@@ -387,16 +377,15 @@ h1 {
     transition: none;
 }
 
-/* ------------------------------------------------------------------------------------------------------------------ */
-/* NOTE: Select the currently playing episode */
-/* ------------------------------------------------------------------------------------------------------------------ */
+/**
+ * NOTE: Select the currently playing episode
+ */
 
 .select-episode {
     background-color: #448AFF !important;
 }
 
 .select-episode:hover {
-    /* background: #0288D1; */
     background: #2979FF;
 }
 

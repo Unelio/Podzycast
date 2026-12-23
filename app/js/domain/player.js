@@ -43,7 +43,9 @@ module.exports.init = init;
 // clamp number between 0 and 1
 const clamp = (num) => Math.max(Math.min(num, 1), 0);
 
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * Episode playback
+ */
 
 function playNow(_Self, _SkipFinalizeCurrentEpisode = false) {
     let Player = document.getElementById('player');
@@ -56,13 +58,11 @@ function playNow(_Self, _SkipFinalizeCurrentEpisode = false) {
     }
 
     // NOTE: Set current episode to play
-
     selectItem(_Self);
 
     Player.pause();
 
     // NOTE: Set the audio source
-
     PlayerSource.setAttribute('src', SourceUrl);
     PlayerSource.setAttribute('type', _Self.getAttribute('type'));
 
@@ -88,10 +88,6 @@ function playNow(_Self, _SkipFinalizeCurrentEpisode = false) {
     } else {
         Player.addEventListener('loadedmetadata', startPlayback, { once: true });
     }
-
-    // TODO: needs new solution cause of IPC
-    // const mainAppWindow = BrowserWindow.getAllWindows()[0];
-    // mainAppWindow.setTitle(_Self.getAttribute('title'));
 }
 module.exports.playNow = playNow;
 
@@ -343,13 +339,13 @@ function activateArtworkAnimation(img) {
     });
 }
 
-/*
-    Select a new list item. The current selection is cleared in any case.
-    After that set the 'select-episode' class to the list item.
-
-    Args:
-        _Self (li): List item to select
-*/
+/**
+ * Select a new list item. The current selection is cleared in any case.
+ * After that set the 'select-episode' class to the list item.
+ *
+ * Args:
+ *     _Self (li): List item to select
+ */
 function selectItem(_Self) {
     helper.clearListSelection();
 
@@ -357,17 +353,17 @@ function selectItem(_Self) {
 }
 
 
-/*
-    Access the player and skip foward by 30 sec.
-*/
+/**
+ * Access the player and skip foward by 30 sec.
+ */
 function playForward() {
     document.getElementById('player').currentTime += 30;
 }
 module.exports.playForward = playForward;
 
-/*
-    Access the player and skip backward by 30 sec.
-*/
+/**
+ * Access the player and skip backward by 30 sec.
+ */
 function playReply() {
     document.getElementById('player').currentTime -= 30;
 }
@@ -474,11 +470,11 @@ function seekProgress(_ProgressValue) {
 }
 module.exports.seekProgress = seekProgress;
 
-/*
-    Automatically start the next episode after the player progress ended.
-    Start the next episode and then delete the current item from the list.
-    If the current view is not the one where current episode is playing the playback is paused.
-*/
+/**
+ * Automatically start the next episode after the player progress ended.
+ * Start the next episode and then delete the current item from the list.
+ * If the current view is not the one where current episode is playing the playback is paused.
+ */
 function nextEpisode(_SkipFinalizeCurrentEpisode = false) {
     let AllListItems = document.getElementsByClassName('list-item-row-layout');
     let SelectedListItems = document.getElementsByClassName('select-episode');
@@ -499,8 +495,10 @@ function nextEpisode(_SkipFinalizeCurrentEpisode = false) {
                 break;
 
             } else if (i === (AllListItems.length - 1)) {
-                // NOTE: Currently playling episode is the last item in the list
-                // NOTE: No need to delete it if it's played from the podcast detail view
+                /**
+                 * NOTE: Currently playling episode is the last item in the list
+                 * NOTE: No need to delete it if it's played from the podcast detail view
+                 */
                 ipcRenderer.invoke('i18n', 'Favorites').then((title) => {
                     if (document.getElementById('content-right-header').getElementsByTagName('h1')[0].innerHTML !== title) {
                         entries.deleteFromListView(AllListItems[i]);
@@ -641,8 +639,9 @@ function saveSpeed(_Value) {
 }
 
 
-// --------------------------------------------------------------------------------------------------------------------
-// MARK: VOLUME HANDLING
+/**
+ * VOLUME HANDLING
+ */
 
 /**
  * Increase the playback volume by an offset.

@@ -185,9 +185,9 @@ function normalizeLookupFeedUrl(lookupData) {
 }
 
 
-// ---------------------------------------------------------------------------------------------------------------------
-// MARK: Image Icons
-// ---------------------------------------------------------------------------------------------------------------------
+/**
+ * Image Icons
+ */
 
 function getIcon(_PodcastInfos) {
     // TODO: figure out how to resolve these lint warnings without ruining the replace logic
